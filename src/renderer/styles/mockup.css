@@ -1418,3 +1418,143 @@ summary.focused,
     grid-template-columns: 1fr 1fr !important;
   }
 }
+
+/* The Menu dropdown lives in the top bar. That bar has to paint above the action sheet and the side panels, or Save sits under them. */
+.screen[data-screen="game"] .shell-top {
+  z-index: 60 !important;
+  overflow: visible !important;
+}
+.screen[data-screen="game"] .home-tools,
+.screen[data-screen="game"] #game-menu {
+  position: relative !important;
+  z-index: 61 !important;
+  overflow: visible !important;
+}
+.screen[data-screen="game"] #game-menu {
+  position: absolute !important;
+  z-index: 62 !important;
+}
+
+/* A Low label sits in its own cell, beside the name and above the bar, so it cannot cover the next need. */
+.screen[data-screen="game"] .hud-needs .need {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  grid-template-areas: "label value" "bar bar" !important;
+  overflow: hidden !important;
+  align-items: center !important;
+}
+.screen[data-screen="game"] .need-label { grid-area: label !important; }
+.screen[data-screen="game"] .need-value { grid-area: value !important; white-space: nowrap !important; }
+.screen[data-screen="game"] .need-bar {
+  grid-area: bar !important;
+  width: 100% !important;
+  max-width: none !important;
+}
+.screen[data-screen="game"] #game-hud {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+.screen[data-screen="game"] .hud-injuries {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  flex: 1 1 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  gap: 6px !important;
+}
+.screen[data-screen="game"] .chip {
+  white-space: normal !important;
+  max-width: 100% !important;
+  overflow-wrap: anywhere !important;
+}
+
+/* The nav rail scrolls inside itself. The last item can reach the bottom of the rail. */
+.screen[data-screen="game"] .rail {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  box-sizing: border-box !important;
+  padding-bottom: 16px !important;
+}
+.screen[data-screen="game"] .rail button { flex: 0 0 auto !important; }
+
+/* New Game keeps Back and Begin inside the panel. The cards scroll above them. */
+.screen[data-screen="newGameSetup"].active {
+  top: 12px !important;
+  height: calc(100vh - 24px) !important;
+  max-height: calc(100vh - 24px) !important;
+  overflow: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+}
+.screen[data-screen="newGameSetup"] .setup-actions {
+  position: sticky !important;
+  bottom: 0 !important;
+  z-index: 3 !important;
+  margin-top: auto !important;
+  padding-top: 10px !important;
+  background: #1c140f !important;
+}
+
+/* Creator: the option list scrolls, the action row stays in the panel, and the hint does not cover the chips. */
+.screen[data-screen="creator"].active {
+  top: 12px !important;
+  height: calc(100vh - 24px) !important;
+  max-height: calc(100vh - 24px) !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+.screen[data-screen="creator"] .creator-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+.screen[data-screen="creator"] .creator-side {
+  overflow: hidden !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+.screen[data-screen="creator"] #creator-panel {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: auto !important;
+}
+.screen[data-screen="creator"] #creator-actions {
+  flex: 0 0 auto !important;
+  position: relative !important;
+  z-index: 3 !important;
+  margin-top: 8px !important;
+  background: #1c140f !important;
+}
+.screen[data-screen="creator"] #creator-hint {
+  position: static !important;
+  flex: 0 0 auto !important;
+  pointer-events: none !important;
+  margin: 8px 0 0 !important;
+}
+html[data-modality="keys"] .crow.slider.focused .track,
+.crow.slider .track:focus-visible,
+.crow.slider .track.focused {
+  outline: 2px solid #fff8ea !important;
+  outline-offset: -4px !important;
+  box-shadow: inset 0 0 0 2px rgba(255, 248, 234, .85) !important;
+}
+
+/* A mouse cursor does not wear the keyboard ring. Hover and :focus-visible still do. */
+html:not([data-modality="keys"]) button.focused:not(:hover),
+html:not([data-modality="keys"]) .crow.focused:not(:hover),
+html:not([data-modality="keys"]) .goal-line.focused:not(:hover),
+html:not([data-modality="keys"]) .card.focused:not(.selected):not(:hover) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+html:not([data-modality="keys"]) .action-group button.focused:not(:hover),
+html:not([data-modality="keys"]) .game-actions > button.focused:not(:hover):not(.primary) {
+  background: rgba(40, 28, 18, .8) !important;
+  border-color: rgba(212, 176, 122, .45) !important;
+}
+html:not([data-modality="keys"]) .event-choices button.focused:not(:hover):not(.primary),
+html:not([data-modality="keys"]) .event-card > button.focused:not(:hover):not(.primary) {
+  background: #3a2614 !important;
+  border-color: rgba(212, 176, 122, .45) !important;
+}

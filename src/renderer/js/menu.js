@@ -91,8 +91,31 @@
         relayoutFrame = 0;
         scale();
         if (typeof window !== 'undefined' && window.__relayoutGame) window.__relayoutGame();
+        revealCreatorActions();
       });
     });
+  }
+  // One handler for resize, maximize, and full screen. It reflows the HUD, the tutorial card, and the creator row.
+  function revealCreatorActions() {
+    const screen = document.querySelector('.screen[data-screen="creator"].active');
+    if (!screen) return;
+    const panel = document.getElementById('creator-panel');
+    const actions = document.getElementById('creator-actions');
+    if (panel) {
+      const focused = panel.querySelector('.crow.focused, .track.focused');
+      if (focused) {
+        const pr = panel.getBoundingClientRect();
+        const fr = focused.getBoundingClientRect();
+        if (fr.bottom > pr.bottom) panel.scrollTop += fr.bottom - pr.bottom;
+        else if (fr.top < pr.top) panel.scrollTop -= pr.top - fr.top;
+      }
+    }
+    if (!actions) return;
+    const box = actions.getBoundingClientRect();
+    const host = actions.parentElement;
+    if (host && box.bottom > window.innerHeight - 4) {
+      host.scrollTop += box.bottom - (window.innerHeight - 8);
+    }
   }
   addEventListener('resize', scheduleRelayout);
   if (api.onWindowChrome) api.onWindowChrome(() => scheduleRelayout());
@@ -176,7 +199,8 @@
     const add = (el) => { const r = rectOf(el); if (r) blockers.push(r); };
     add(document.querySelector('.shell-top'));
     add(document.querySelector('#game-hud'));
-    document.querySelectorAll('.home-panel-title, #home-panel h2, #game-event .event-title, #day-primary, .lore-book, .lore-tabs, .lore-tabs button, .lore-read, .lore-list').forEach(add);
+    add(document.getElementById('goal-strip'));
+    document.querySelectorAll('.home-panel-title, #home-panel h2, #game-event .event-title, #day-primary, .lore-book, .lore-tabs, .lore-tabs button, .lore-read, .lore-list, .goal-line, .region-node').forEach(add);
     box.style.setProperty('bottom', 'auto', 'important');
     box.style.setProperty('z-index', '30', 'important');
     box.style.setProperty('left', '50%', 'important');
@@ -215,11 +239,18 @@
         return;
       }
     }
-    if (!blockers.some((b) => hits(placed, b))) return;
-    box.style.setProperty('left', 'auto', 'important');
-    box.style.setProperty('right', '16px', 'important');
+    const still = box.querySelector('.toast');
+    if (still && !blockers.some((b) => hits(still.getBoundingClientRect(), b))) return;
+    box.style.setProperty('top', 'auto', 'important');
+    box.style.setProperty('bottom', '16px', 'important');
+    box.style.setProperty('left', '16px', 'important');
+    box.style.setProperty('right', 'auto', 'important');
     box.style.setProperty('transform', 'none', 'important');
-    setTop(shell ? shell.bottom + 8 : 8);
+    const parked = box.querySelector('.toast');
+    if (parked && blockers.some((b) => hits(parked.getBoundingClientRect(), b))) {
+      box.style.setProperty('left', 'auto', 'important');
+      box.style.setProperty('right', '16px', 'important');
+    }
   }
   function clearToasts() {
     const box = $('#toasts');
@@ -270,11 +301,23 @@
     if (!scope) return [];
     return $$('button, [data-scroll="prose"]', scope).filter((b) => !b.disabled && b.offsetParent !== null && !b.closest('.tabs'));
   }
+  document.documentElement.dataset.modality = 'mouse';
+  addEventListener('pointerdown', () => { document.documentElement.dataset.modality = 'mouse'; }, true);
+  addEventListener('pointerup', (ev) => {
+    if (document.documentElement.dataset.modality === 'keys') return;
+    const b = ev.target && ev.target.closest && ev.target.closest('button');
+    if (b && document.activeElement === b) b.blur();
+  }, true);
+  addEventListener('keydown', (ev) => {
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    document.documentElement.dataset.modality = 'keys';
+  }, true);
   function focus(el) {
     $$('.focused').forEach((b) => b.classList.remove('focused'));
     if (!el) return;
     el.classList.add('focused');
-    el.focus({ preventScroll: true });
+    // Mouse play keeps the logical cursor, but the ring waits for the keyboard or a real hover.
+    if (document.documentElement.dataset.modality === 'keys') el.focus({ preventScroll: true });
     revealFocused(el);
   }
   // Keyboard focus uses preventScroll. A choice below the fold still has to move into the scrollport.
@@ -598,7 +641,7 @@
     const ctl = el('div', 'crow-ctl');
     const l = el('button', 'arrow', '◀'); l.dataset.arrow = '-1';
     const r = el('button', 'arrow', '▶'); r.dataset.arrow = '1';
-    const track = el('div', 'track'); track.dataset.trait = trait; track.append(el('div', 'fill'), el('div', 'knob'));
+    const track = el('div', 'track'); track.dataset.trait = trait; track.tabIndex = 0; track.setAttribute('role', 'slider'); track.append(el('div', 'fill'), el('div', 'knob'));
     ctl.append(l, el('span', 'end low', t(`creator.trait.${trait}.low`)), track, el('span', 'end high', t(`creator.trait.${trait}.high`)), r);
     row.append(head, ctl);
     return row;

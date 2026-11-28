@@ -36,7 +36,7 @@ button { font: inherit; color: var(--ice); background: var(--panel); border: 1px
 .row { display: flex; flex-wrap: wrap; gap: clamp(8px, 1.2cqw, 18px); margin-top: clamp(8px, 2cqh, 40px); }
 .row button { text-align: center; min-width: clamp(120px, 16cqw, 220px); }
 button:disabled { opacity: .35; cursor: default; }
-button.focused, button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; background: rgba(60, 110, 140, .55); }
+button:focus-visible, html[data-modality="keys"] button.focused { outline: 2px solid var(--focus-ring); outline-offset: 3px; background: rgba(60, 110, 140, .55); }
 button.primary { border-color: var(--accent); }
 .cards { display: flex; gap: 30px; }
 .card { width: 470px; min-height: 260px; padding: 30px; text-align: left; display: flex; flex-direction: column; gap: 14px; }
