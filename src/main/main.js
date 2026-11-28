@@ -46,6 +46,13 @@ function createWindow() {
   if (SHOTS) win.setContentSize(1600, 900);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.on('close', () => flushStaged());
+  const sendChrome = (kind) => {
+    if (win.isDestroyed()) return;
+    win.webContents.send('window:chrome', { kind });
+  };
+  for (const kind of ['resize', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize']) {
+    win.on(kind, () => sendChrome(kind));
+  }
   win.once('ready-to-show', () => {
     win.show();
     if (settings.takeRecovered()) win.webContents.send('toast', { id: 'toast.settingsReset' });

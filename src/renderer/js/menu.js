@@ -50,6 +50,7 @@
     document.documentElement.style.setProperty('--s', unit + 'px');
     document.documentElement.dataset.choiceStack = (innerHeight <= 760 && u >= 1.5) ? '1' : '2';
     fitActive();
+    placeHudClear();
     placeToasts();
     const land = document.getElementById('home-landscape');
     if (land) {
@@ -82,9 +83,83 @@
     sc.dataset.chromeOverflow = (right + margin > box.width + 1 || bottom + margin > box.height + 1) ? '1' : '0';
   }
   if (document.fonts) document.fonts.ready.then(() => fitActive());
-  addEventListener('resize', scale);
+  let relayoutFrame = 0;
+  function scheduleRelayout() {
+    if (relayoutFrame) cancelAnimationFrame(relayoutFrame);
+    relayoutFrame = requestAnimationFrame(() => {
+      relayoutFrame = requestAnimationFrame(() => {
+        relayoutFrame = 0;
+        scale();
+        if (typeof window !== 'undefined' && window.__relayoutGame) window.__relayoutGame();
+      });
+    });
+  }
+  addEventListener('resize', scheduleRelayout);
+  if (api.onWindowChrome) api.onWindowChrome(() => scheduleRelayout());
 
   // ---------- toast ----------
+  /** Drop the goal, the nav, and the action sheet below a HUD that has wrapped. */
+  function placeHudClear() {
+    const shell = document.querySelector('.screen[data-screen="game"] .shell-top');
+    if (!shell) return;
+    const main = document.getElementById('game-main') || shell.parentElement || document.body;
+    const origin = main.getBoundingClientRect();
+    const shellBox = shell.getBoundingClientRect();
+    const clear = Math.max(0, Math.ceil(shellBox.bottom - origin.top + 8));
+    document.documentElement.style.setProperty('--hud-clear', clear + 'px');
+    const goal = document.getElementById('goal-strip');
+    const rail = document.getElementById('home-nav');
+    const dock = document.querySelector('.home-dock');
+    const primary = document.getElementById('day-primary');
+    if (dock) {
+      dock.style.removeProperty('top');
+      dock.style.removeProperty('bottom');
+      dock.style.removeProperty('max-height');
+      dock.style.removeProperty('overflow');
+    }
+    if (goal) {
+      goal.style.removeProperty('left');
+      goal.style.removeProperty('right');
+      goal.style.removeProperty('width');
+      goal.style.removeProperty('transform');
+      goal.style.removeProperty('max-width');
+    }
+    if (goal && rail && getComputedStyle(goal).display !== 'none') {
+      const g = goal.getBoundingClientRect();
+      const row = rail.getBoundingClientRect();
+      const hits = g.left < row.right - 1 && g.right > row.left + 1 && g.top < row.bottom - 1 && g.bottom > row.top + 1;
+      if (hits) {
+        const left = Math.ceil(row.right - origin.left + 8);
+        const actionBox = primary && !primary.hidden && getComputedStyle(primary).display !== 'none' ? primary.getBoundingClientRect() : null;
+        const rightLimit = actionBox && actionBox.width > 4 ? actionBox.left - 8 : origin.right - 24;
+        goal.style.setProperty('left', left + 'px', 'important');
+        goal.style.setProperty('right', 'auto', 'important');
+        goal.style.setProperty('width', 'auto', 'important');
+        goal.style.setProperty('transform', 'none', 'important');
+        goal.style.setProperty('max-width', Math.max(160, Math.floor(rightLimit - origin.left - left)) + 'px', 'important');
+      }
+    }
+    const goalBottom = goal && getComputedStyle(goal).display !== 'none' ? goal.getBoundingClientRect().bottom : shellBox.bottom;
+    const actionsClear = Math.max(clear, Math.ceil(goalBottom - origin.top + 8));
+    document.documentElement.style.setProperty('--actions-clear', actionsClear + 'px');
+    if (dock && !dock.hidden && getComputedStyle(dock).display !== 'none') {
+      const box = dock.getBoundingClientRect();
+      const floor = Math.max(shellBox.bottom, goalBottom);
+      if (box.top < floor - 1 || box.bottom > window.innerHeight - 8) {
+        const top = Math.ceil(floor - origin.top + 8);
+        dock.style.setProperty('top', top + 'px', 'important');
+        dock.style.setProperty('bottom', 'auto', 'important');
+        dock.style.setProperty('max-height', Math.max(80, window.innerHeight - floor - 24) + 'px', 'important');
+        dock.style.setProperty('overflow', 'auto', 'important');
+      }
+    }
+    if (!shell.dataset.hudWatch && typeof ResizeObserver !== 'undefined') {
+      shell.dataset.hudWatch = '1';
+      const watch = new ResizeObserver(() => placeHudClear());
+      watch.observe(shell);
+    }
+  }
+  window.__placeHudClear = placeHudClear;
   function placeToasts() {
     const box = $('#toasts');
     if (!box) return;

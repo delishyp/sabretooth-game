@@ -498,8 +498,11 @@
         button.addEventListener('mouseleave', hideLockTip);
         button.addEventListener('blur', hideLockTip);
       });
+      nav.scrollTop = 0;
     }
+    let lockTipButton = null;
     function placeLockTip(button) {
+      lockTipButton = button;
       let tip = document.getElementById('nav-lock-tip');
       if (!tip) {
         tip = document.createElement('div');
@@ -515,9 +518,31 @@
       tip.style.top = Math.round(box.top) + 'px';
     }
     function hideLockTip() {
+      lockTipButton = null;
       const tip = document.getElementById('nav-lock-tip');
       if (tip) tip.hidden = true;
     }
+    function placeSpotlight() {
+      const ring = document.querySelector('#spotlight .spotlight-ring');
+      const target = document.querySelector('.is-spotlight');
+      if (!ring || !target) return;
+      const box = target.getBoundingClientRect();
+      ring.style.left = Math.round(box.left) + 'px';
+      ring.style.top = Math.round(box.top) + 'px';
+      ring.style.width = Math.round(box.width) + 'px';
+      ring.style.height = Math.round(box.height) + 'px';
+    }
+    function relayoutGame() {
+      placeHudClearFromMenu();
+      placeTutorial();
+      placeSpotlight();
+      const tip = document.getElementById('nav-lock-tip');
+      if (tip && !tip.hidden && lockTipButton && lockTipButton.isConnected) placeLockTip(lockTipButton);
+    }
+    function placeHudClearFromMenu() {
+      if (typeof window !== 'undefined' && window.__placeHudClear) window.__placeHudClear();
+    }
+    if (typeof window !== 'undefined') window.__relayoutGame = relayoutGame;
     function renderHud() {
       const h = $('#game-hud'); h.textContent = '';
       const dayLabel = Unlocks ? Unlocks.topBarDay(s, E.rules.seasonDays) : t('game.dayOf', { day: s.day, days: E.rules.seasonDays, season: t(`season.${s.season}`) });
@@ -1651,6 +1676,7 @@
       const land0 = document.getElementById('home-landscape');
       if (land0 && !(s && s.phase === 'encounter')) land0.src = homeLandscapeFile();
       renderChrome(); renderNav(); renderHud(); renderTutorial(); renderPanel(); renderRegion(); renderActions(); renderReport(); renderEvent(); renderPerkModal();
+      if (typeof window !== 'undefined' && window.__placeHudClear) window.__placeHudClear();
       const spot = document.querySelector('.is-spotlight');
       keepOnePrimary(spot && spot.tagName === 'BUTTON' ? spot : null);
       markMode();
@@ -1937,6 +1963,7 @@
         uiStep = 'main';
         renderActions();
         placeTutorial();
+        if (typeof window !== 'undefined' && window.__placeHudClear) window.__placeHudClear();
         return;
       }
       if (d.g === 'pickHunt') { uiStep = 'hunt'; $('#game-actions').hidden = false; renderActions(); return; }

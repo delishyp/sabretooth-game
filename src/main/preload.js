@@ -28,5 +28,10 @@ contextBridge.exposeInMainWorld('sabretooth', {
   app: { info: () => call('app:info'), quit: () => call('app:quit') },
   log: (level, text) => ipcRenderer.send('log:renderer', { level, text }),   // M1: renderer warnings → logs/menu.log
   onToast: (fn) => ipcRenderer.on('toast', (_e, msg) => fn(msg)),
-  onLegacyEnd: (fn) => ipcRenderer.on('legacyEnd', (_e, msg) => fn(msg))
+  onLegacyEnd: (fn) => ipcRenderer.on('legacyEnd', (_e, msg) => fn(msg)),
+  onWindowChrome: (fn) => {
+    const listener = (_e, msg) => fn(msg);
+    ipcRenderer.on('window:chrome', listener);
+    return () => ipcRenderer.removeListener('window:chrome', listener);
+  }
 });

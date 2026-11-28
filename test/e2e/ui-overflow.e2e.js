@@ -12,8 +12,9 @@ const root = path.join(__dirname, '..', '..');
 const outDir = '/opt/cursor/artifacts/ui-overflow';
 fs.mkdirSync(outDir, { recursive: true });
 
-const SIZES = [[853, 480], [1280, 720], [1920, 1080], [2560, 1440], [3440, 1440]];
+const SIZES = [[853, 480], [1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1440], [3440, 1440]];
 const SCALES = [1, 1.5];
+const CASES = SIZES.flatMap(([w, h]) => SCALES.map((scale) => [w, h, scale])).concat([[1280, 800, 1.25]]);
 
 async function launch(ud) {
   const app = await electron.launch({
@@ -111,8 +112,7 @@ function auditSource() {
   const audit = auditSource();
   try {
     const menuScreens = ['root', 'newGame', 'creator', 'creator:personality', 'settings', 'load'];
-    for (const [w, h] of SIZES) {
-      for (const scale of SCALES) {
+    for (const [w, h, scale] of CASES) {
         await fit(app, page, w, h, scale);
         for (const screen of menuScreens) {
           await page.evaluate((name) => window.__menuDebug.show(name), screen);
@@ -124,7 +124,6 @@ function auditSource() {
             report.push({ where: screen, w, h, scale, ...found, shot: file });
           }
         }
-      }
     }
     await fit(app, page, 1280, 720, 1);
     await page.evaluate((n) => window.__menuDebug.setGameSeed(n), 11);
@@ -141,12 +140,12 @@ function auditSource() {
       const s = game.state;
       if (!s.records) s.records = {};
       s.records.pride = { id: 'pride-e2e', name: 'Ash' };
+      s.cat.name = 'Wintermoon of the Long Frost';
       delete s.records.lastCouncilSeason;
       game.render();
     });
     const views = ['home', 'wilderness', 'map', 'cats', 'lore', 'councils', 'pride', 'den', 'reputation', 'inventory'];
-    for (const [w, h] of SIZES) {
-      for (const scale of SCALES) {
+    for (const [w, h, scale] of CASES) {
         await fit(app, page, w, h, scale);
         for (const view of views) {
           const opened = await page.evaluate((id) => {
@@ -190,7 +189,56 @@ function auditSource() {
           const dialog = document.getElementById('dialog');
           if (dialog && !dialog.hidden && cancel) cancel.click();
         });
-      }
+        const hud = await page.evaluate(() => {
+          const issues = [];
+          const rect = (el) => {
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            const s = getComputedStyle(el);
+            return { l: r.left, r: r.right, t: r.top, b: r.bottom, sw: el.scrollWidth, cw: el.clientWidth, fs: parseFloat(s.fontSize), text: (el.innerText || '').trim() };
+          };
+          const hits = (a, b) => a && b && a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1;
+          const menu = rect(document.querySelector('[data-g="openMenu"]'));
+          const name = rect(document.getElementById('home-player-name'));
+          const date = rect(document.getElementById('game-day'));
+          const labels = [...document.querySelectorAll('#game-hud .need-label')].map(rect);
+          const bars = [...document.querySelectorAll('#game-hud .need-bar')].map(rect);
+          const rail = rect(document.getElementById('home-nav'));
+          for (const row of [menu, name, date, ...labels]) {
+            if (row && !(row.fs >= 18)) issues.push({ kind: 'font', text: row.text + ' ' + row.fs });
+          }
+          for (const label of labels) {
+            if (label.sw > label.cw + 2) issues.push({ kind: 'clipped', text: label.text });
+          }
+          if (date && date.sw > date.cw + 2) issues.push({ kind: 'clipped', text: date.text });
+          if (hits(name, date)) issues.push({ kind: 'overlap', text: 'name | date' });
+          for (const bar of bars) if (hits(menu, bar)) issues.push({ kind: 'overlap', text: 'menu | need' });
+          if (hits(rail, menu)) issues.push({ kind: 'overlap', text: 'rail | menu' });
+          return issues;
+        });
+        if (hud.length) report.push({ where: 'hud', w, h, scale, issues: hud, focusSpills: [] });
+        for (const kind of ['fight', 'hunt', 'courtship']) {
+          await page.evaluate((kind) => {
+            const game = window.__menuDebug.game();
+            const s = game.state;
+            s.phase = 'event';
+            s.pending = { screenKind: kind, kind, phase: 'stalk', foeName: 'Grim', displayName: 'Deer' };
+            game.render();
+          }, kind);
+          await page.waitForTimeout(40);
+          const found = await page.evaluate(audit);
+          if (found.issues.length || found.focusSpills.length) {
+            const file = `game-${kind}-${w}x${h}-${scale}.png`;
+            await page.screenshot({ path: path.join(outDir, file) });
+            report.push({ where: kind, w, h, scale, ...found, shot: file });
+          }
+        }
+        await page.evaluate(() => {
+          const game = window.__menuDebug.game();
+          game.state.phase = 'day';
+          game.state.pending = null;
+          game.render();
+        });
     }
     const focus = report.flatMap((row) => row.focusSpills.map((item) => row.where + ' ' + item.text));
     const spills = report.flatMap((row) => row.issues.map((item) => `${row.w}x${row.h}@${row.scale} ${row.where} ${item.kind} ${item.text}`));

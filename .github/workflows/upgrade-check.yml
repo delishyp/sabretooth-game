@@ -14,6 +14,7 @@ name: Upgrade check
 # Focus rings sit inside the control. Dialogue cards hug their text.
 # The nav lock tip is #nav-lock-tip, not a button ::after.
 # Council first choice stays under the dialogue at 150% on wide screens.
+# HUD reflow, inset highlights, and layout refresh on resize and full screen.
 on:
   workflow_dispatch:
   push:

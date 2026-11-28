@@ -1214,23 +1214,207 @@ html[data-choice-stack="1"] .screen[data-screen="game"] #game-event:has(.is-coun
   min-height: 48px !important;
 }
 
-/* Focus stays inside the control. A positive outline-offset draws a second box outside the border. */
-button.focused,
+/* Highlights stay inside the control. A positive outline-offset, or an outer glow, draws outside the border and gets clipped by a scrolling parent. */
+button:hover,
 button:focus-visible,
+button:active,
+button.focused,
+button[aria-current],
+button[aria-selected="true"],
+button[aria-pressed="true"],
+a:hover,
+a:focus-visible,
+a:active,
+a.focused,
+input:hover,
 input:focus-visible,
+input:active,
+select:hover,
 select:focus-visible,
+select:active,
+textarea:hover,
 textarea:focus-visible,
-summary.focused,
+textarea:active,
+summary:hover,
 summary:focus-visible,
-[role="tab"].focused,
+summary:active,
+summary.focused,
+[role="tab"]:hover,
 [role="tab"]:focus-visible,
+[role="tab"]:active,
+[role="tab"].focused,
+[role="tab"][aria-selected="true"],
+[role="option"]:hover,
+[role="option"]:focus-visible,
+[role="option"][aria-selected="true"],
+[role="menuitem"]:hover,
+[role="menuitem"]:focus-visible,
+[role="switch"]:hover,
+[role="switch"]:focus-visible,
+.card:hover,
+.card:focus-visible,
+.card:active,
+.card.selected,
+.card.focused,
+.home-nav button:hover,
+.home-nav button:focus-visible,
+.home-nav button:active,
+.home-nav button[aria-current="page"],
+.home-tools button:hover,
+.home-tools button:focus-visible,
+.home-tools button:active,
+.menu-btn:hover,
+.menu-btn:focus-visible,
+.menu-btn:active,
+.event-choices button:hover,
+.event-choices button:focus-visible,
+.event-choices button:active,
+.event-choices button.focused,
+.goal-line:hover,
+.goal-line:focus-visible,
+.goal-line:active,
+.goal-line.focused,
 .hotspot.focused span,
 .hotspot:focus-visible span,
+.hotspot:hover span,
 .hotspot.is-current span,
 .crow.focused,
 .crow-ctl .name-dice:focus-visible,
+.crow-ctl .name-dice:hover,
 .conversation-card .event-scroll.focused,
-.conversation-card .event-scroll:focus-visible {
+.conversation-card .event-scroll:focus-visible,
+.portrait-expand:hover,
+.portrait-expand:focus-visible,
+.portrait-expand:active {
   outline: 2px solid #fff8ea !important;
   outline-offset: -4px !important;
+  box-shadow: inset 0 0 0 2px rgba(255, 248, 234, .85) !important;
+}
+
+/* HUD reflow. Text stays at least 18px. Needs take their own row when the window is tight, and the name ellipsizes before it meets the date. */
+.screen[data-screen="game"] .shell-top {
+  height: auto !important;
+  min-height: 72px !important;
+  max-height: none !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  align-content: center !important;
+  gap: 8px 12px !important;
+  overflow: visible !important;
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+.screen[data-screen="game"] .goal,
+.screen[data-screen="game"] .rail {
+  top: var(--hud-clear, calc(160 * var(--s))) !important;
+}
+#day-end {
+  top: max(18%, var(--hud-clear, 18%)) !important;
+}
+.screen[data-screen="game"] .rail {
+  max-height: calc(100% - var(--hud-clear, 160px) - 12px) !important;
+}
+.screen[data-screen="game"] #game-actions {
+  top: var(--actions-clear, calc(112 * var(--s))) !important;
+}
+.screen[data-screen="game"] .home-brand {
+  flex: 0 1 min(280px, 36vw) !important;
+  min-width: 0 !important;
+  max-width: min(280px, 36vw) !important;
+  overflow: hidden !important;
+}
+.screen[data-screen="game"] .home-brand > div {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  flex: 1 1 auto !important;
+}
+.screen[data-screen="game"] .home-player-name,
+.screen[data-screen="game"] .where-when,
+.screen[data-screen="game"] .need-label,
+.screen[data-screen="game"] .menu-btn,
+.screen[data-screen="game"] .home-kicker {
+  font-size: max(18px, 1rem) !important;
+}
+.screen[data-screen="game"] .home-player-name,
+.screen[data-screen="game"] .need-label {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  min-width: 0 !important;
+}
+.screen[data-screen="game"] .where-when {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  white-space: normal !important;
+  overflow: visible !important;
+}
+.screen[data-screen="game"] .home-tools {
+  flex: 0 0 auto !important;
+  margin-left: auto !important;
+  position: relative !important;
+  z-index: 3 !important;
+}
+.screen[data-screen="game"] .hud-needs {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 6px 12px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+.screen[data-screen="game"] .hud-needs .need {
+  min-width: 0 !important;
+  width: auto !important;
+  overflow: visible !important;
+  flex: none !important;
+}
+.screen[data-screen="game"] .hud-needs .need-bar {
+  min-width: 0 !important;
+  width: 100% !important;
+}
+@media (max-width: 1700px) {
+  .screen[data-screen="game"] .needs {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+  }
+}
+.screen[data-screen="game"] .home-panel,
+.screen[data-screen="game"] .lore-book {
+  min-height: 0 !important;
+  max-height: 100% !important;
+}
+.screen[data-screen="game"] .lore-book {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+}
+.screen[data-mode="book"] .lore-book > .lore-section {
+  display: none !important;
+}
+.screen[data-mode="book"] .lore-book .lore-spread {
+  flex: 1 0 120px !important;
+  min-height: 120px !important;
+  height: auto !important;
+}
+.screen[data-mode="book"] #home-panel:has(.lore-book) {
+  overflow: auto !important;
+}
+.screen[data-screen="game"] .lore-list,
+.screen[data-screen="game"] .lore-read {
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow: auto !important;
+}
+@media (max-width: 1100px) {
+  .screen[data-screen="game"] .home-brand,
+  .screen[data-screen="game"] .where-when,
+  .screen[data-screen="game"] .home-tools {
+    flex: 1 1 100% !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+  }
+  .screen[data-screen="game"] .hud-needs {
+    grid-template-columns: 1fr 1fr !important;
+  }
 }

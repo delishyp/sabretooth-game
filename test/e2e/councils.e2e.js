@@ -104,11 +104,12 @@ async function menuClearsNeeds(page) {
     const bars = [...document.querySelectorAll('#game-hud .need, #game-hud .need-bar, #game-hud .need-label')].map((el) => el.getBoundingClientRect());
     const right = Math.max(...bars.map((bar) => bar.right));
     const overlap = bars.some((bar) => menu.left < bar.right - 1 && menu.right > bar.left + 1 && menu.top < bar.bottom - 1 && menu.bottom > bar.top + 1);
-    return { gap: menu.left - right, overlap, bars: bars.length };
+    const below = bars.every((bar) => menu.top >= bar.bottom - 1 || menu.bottom <= bar.top + 1);
+    return { gap: menu.left - right, overlap, bars: bars.length, below };
   });
   assert.ok(gap.bars >= 4, 'need bars ' + gap.bars);
   assert.ok(!gap.overlap, 'menu overlaps a need bar');
-  assert.ok(gap.gap >= 8, 'menu clearance ' + gap.gap);
+  assert.ok(gap.gap >= 8 || gap.below, 'menu clearance ' + gap.gap);
 }
 async function choicesReachable(page) {
   const count = await page.locator('.event-card.is-council .event-choices button').count();
