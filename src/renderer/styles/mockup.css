@@ -1185,6 +1185,34 @@ html[data-choice-stack="1"] .screen[data-screen="game"] #game-event .encounter-c
   width: 100% !important;
   box-sizing: border-box !important;
 }
+/* A centered choice grid taller than its box spills the first choice up over the dialogue. Council choices start under the line. */
+.screen[data-screen="game"] #game-event .event-card.is-council .meet-mid .event-choices,
+.screen[data-screen="game"] #game-event:has(.is-council) .event-choices,
+html[data-choice-stack="1"] .screen[data-screen="game"] #game-event:has(.is-council) .event-choices {
+  align-content: start !important;
+  justify-content: start !important;
+  align-self: stretch !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  margin-top: 12px !important;
+  position: relative !important;
+  z-index: 2 !important;
+}
+.screen[data-screen="game"] #game-event:has(.is-council),
+html[data-choice-stack="1"] .screen[data-screen="game"] #game-event:has(.is-council) {
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  bottom: 12px !important;
+  max-height: calc(100vh - 120px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+.screen[data-screen="game"] #game-event .event-card.is-council .event-choices button {
+  margin-top: 0 !important;
+  position: static !important;
+  min-height: 48px !important;
+}
 
 /* Focus stays inside the control. A positive outline-offset draws a second box outside the border. */
 button.focused,
