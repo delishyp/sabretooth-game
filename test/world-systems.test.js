@@ -169,7 +169,7 @@ test('lore: a grudge lies one time in four, the flag stays off the page, and an 
   const old = { map: { visited: ['split_rock'] }, worldMemory: { knowledge: { met: { scope: 'private' } } } };
   const opened = LoreBook.book(old, { heading: 'Guide', entries: [] });
   assert.ok(opened.find((row) => row.id === 'common').entries.length > 10);
-  assert.ok(opened.find((row) => row.id === 'learned').entries.some((row) => row.id === 'met'));
+  assert.ok(!opened.find((row) => row.id === 'learned').entries.some((row) => row.id === 'met'));
   const earned = Deeds.scan({ deathRule: 'permadeath', level: 'standard', records: { deedFacts: { 'council.attended': true, 'reputation.title': true, 'borders.three': true, 'den.held_year': true, 'regions.six': true, 'agreement.broken': true, 'council.grand': true, 'agreement.kept': 3, 'reputation.legend': true, 'reputation.two_faces': true } } });
   for (const id of ['first_council', 'titled', 'three_banners', 'holdfast', 'expansion', 'oathbreaker', 'grand_council', 'peacemaker', 'legend', 'two_faces']) {
     assert.ok(earned.includes(id), id);

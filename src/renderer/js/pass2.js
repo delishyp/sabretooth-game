@@ -35,8 +35,16 @@
   };
   const BIOMES = Object.keys(ARRIVE);
 
+  function inlineName(name) {
+    return String(name || '').replace(/^The /, 'the ');
+  }
   function fill(text, vars) {
-    return String(text || '').replace(/\{(\w+)\}/g, (m, k) => (vars && Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
+    return String(text || '').replace(/\{(\w+)\}/g, (m, k, offset, src) => {
+      if (!vars || !Object.prototype.hasOwnProperty.call(vars, k) || vars[k] == null) return m;
+      let value = String(vars[k]);
+      if ((k === 'region' || k === 'zoneName' || k === 'regionName') && /\S/.test(String(src).slice(0, offset))) value = inlineName(value);
+      return value;
+    });
   }
   function band(v) {
     if (typeof v !== 'number' || !Number.isFinite(v)) return 'baseline';
@@ -238,11 +246,35 @@
     return say('The cat remembers what you chose.');
   }
   function openingBeats(kind) {
-    const openers = LINES['followups.js:opener'];
-    const text = openers[kind] || openers.default;
-    const beats = [{ kind: 'speech', text }];
-    if (kind === 'hyena_drive' || kind === 'hyena_share') beats.push({ kind: 'speech', text: LINES['followups.js:relayBeat'] });
+    const speech = (text) => ({ kind: 'speech', text });
+    const narration = (text) => ({ kind: 'narration', text });
+    const table = {
+      ford_friend: [narration("{catName} spots you and comes straight over."), speech("You stood with me at the ford. I haven't forgotten that.")],
+      ford_cold: [narration("{catName}'s ears go flat as soon as {he} catches your scent."), speech("The ford. You picked your side.")],
+      ford_stay: [narration("{catName} looks you over, not impressed."), speech("You just stood there at the ford and watched. Why didn't you pick a side?")],
+      foal_hit: [speech("I saw you take that foal at the meadows."), narration("{catName}'s ears are pricked."), speech("You came out of the grass like a rockfall.")],
+      foal_miss: [narration("{catName}'s whiskers twitch like {he}'s trying not to laugh."), speech("I saw that foal get away from you. Those long legs fool everybody.")],
+      hillside: [speech("You were up on the hillside yesterday, watching the herd."), narration("{catName} tips {his} head."), speech("I could tell someone was up there the whole way across the meadow.")],
+      hyena_drive: [narration("{catName} greets you with a low chuff."), speech("That hyena. I keep thinking about the way you went at it.")],
+      hyena_share: [narration("{catName} greets you with a low chuff."), speech("You drove off that hyena and then helped keep a share for us. That was well done.")],
+      hyena_leave: [narration("{catName} doesn't come any closer."), speech("You were there with the hyena, and you just left.")],
+      default: [narration("{catName} stops when {he} sees you."), speech("I know what you chose.")]
+    };
+    const beats = (table[kind] || table.default).map((beat) => Object.assign({}, beat));
+    if (kind === 'hyena_drive' || kind === 'hyena_share') beats.push(speech(LINES['followups.js:relayBeat']));
     return beats;
+  }
+  function approachBeats(kind) {
+    const speech = (text) => ({ kind: 'speech', text });
+    const narration = (text) => ({ kind: 'narration', text });
+    const table = {
+      sociable: [narration("{catName} trots over with {his} bobtail up."), speech("There you are! Have you got a moment? I could use someone to talk to.")],
+      rival: [narration("{catName} walks right up to you and stops much too close, {his} ears flat."), speech("I want a word with you. Stay off my trails.")],
+      loyal: [narration("{catName} hurries over, with a glance back the way {he} came."), speech("Can you do something for me? Don't tell anyone you saw me out here today.")],
+      curious: [narration("{catName} circles you, sniffing, with {his} ears up."), speech("You smell of places I don't know. I've got questions, if you've got a moment.")],
+      baseline: [narration("{catName} comes as far as the edge of your scent and stops."), speech("Mind if I talk to you for a bit?")]
+    };
+    return (table[kind] || table.baseline).map((beat) => Object.assign({}, beat));
   }
   function reply(kind, choiceId, npc) {
     const name = npc && npc.name || 'A cat';
@@ -582,5 +614,5 @@
     const text = PASS4['choice.share.own'];
     return typeof text === 'string' && text ? text : '';
   }
-  return { BIOMES, ARRIVE, DRINK, REPAIR, SCOUT, meadow, opener, openingBeats, reply, choices, choiceLabel, choiceReply, replyLog, presentChoice, validateChoices, leaderMeeting, appearance, arrival, fill, lines, replies, gossipPhrase, gossipLineFor, scoutStanding, shareOwnLabel };
+  return { BIOMES, ARRIVE, DRINK, REPAIR, SCOUT, meadow, opener, openingBeats, approachBeats, reply, choices, choiceLabel, choiceReply, replyLog, presentChoice, validateChoices, leaderMeeting, appearance, arrival, fill, inlineName, lines, replies, gossipPhrase, gossipLineFor, scoutStanding, shareOwnLabel };
 });

@@ -1957,13 +1957,13 @@
       "kind": "patrol",
       "faction": "highcrag",
       "title": "A boundary warning",
-      "text": "{catName} steps onto the path in front of you. This is Highcrag ground. Keep away from our caves.",
+      "text": "{catName} steps onto the path in front of you. “This is Highcrag ground. Keep away from our caves.”",
       "summary": "A Highcrag patrol warned you away.",
       "choices": [
         {
           "id": "yield",
           "label": "Step aside and let it pass.",
-          "text": "You step aside to give {catName} room. Good. Then we've no quarrel.",
+          "text": "You step aside to give {catName} room. “Good. Then we've no quarrel.”",
           "summary": "You acknowledged {catName}’s warning.",
           "affinityIntent": "improve"
         },
@@ -1977,7 +1977,7 @@
         {
           "id": "defy",
           "label": "“I heard you. I'll go where I like.”",
-          "text": "{catName}'s ears go flat. Then don't let me catch you near the caves.",
+          "text": "{catName}'s ears go flat. “Then don't let me catch you near the caves.”",
           "summary": "You defied {catName}’s warning.",
           "affinityIntent": "worsen"
         }
@@ -1990,13 +1990,13 @@
       "kind": "patrol",
       "faction": "bonefield",
       "title": "A boundary warning",
-      "text": "{catName} comes through the grass to meet you. Bonefield hunts here. An empty trail doesn't mean nobody owns it.",
+      "text": "{catName} comes through the grass to meet you. “Bonefield hunts here. An empty trail doesn't mean nobody owns it.”",
       "summary": "A Bonefield patrol warned you away.",
       "choices": [
         {
           "id": "yield",
           "label": "Step aside and let it pass.",
-          "text": "You step aside to give {catName} room. Smart. Go on, then.",
+          "text": "You step aside to give {catName} room. “Smart. Go on, then.”",
           "summary": "You acknowledged {catName}’s warning.",
           "affinityIntent": "improve"
         },
@@ -2010,7 +2010,7 @@
         {
           "id": "defy",
           "label": "“I heard you. I'll go where I like.”",
-          "text": "{catName}'s ears go flat. Big talk, for someone standing on our ground.",
+          "text": "{catName}'s ears go flat. “Big talk, for someone standing on our ground.”",
           "summary": "You defied {catName}’s warning.",
           "affinityIntent": "worsen"
         }
@@ -2023,13 +2023,13 @@
       "kind": "patrol",
       "faction": "mistwood",
       "title": "A boundary warning",
-      "text": "{catName} comes out of the mist beside the path. You're on Mistwood ground. Turn back, away from our dens.",
+      "text": "{catName} comes out of the mist beside the path. “You're on Mistwood ground. Turn back, away from our dens.”",
       "summary": "A Mistwood patrol warned you away.",
       "choices": [
         {
           "id": "yield",
           "label": "Step aside and let it pass.",
-          "text": "You step aside to give {catName} room. Thank you. Go carefully.",
+          "text": "You step aside to give {catName} room. “Thank you. Go carefully.”",
           "summary": "You acknowledged {catName}’s warning.",
           "affinityIntent": "improve"
         },
@@ -2043,7 +2043,7 @@
         {
           "id": "defy",
           "label": "“I heard you. I'll go where I like.”",
-          "text": "{catName}'s ears go flat. Then go where you like, as long as it isn't near our dens.",
+          "text": "{catName}'s ears go flat. “Then go where you like, as long as it isn't near our dens.”",
           "summary": "You defied {catName}’s warning.",
           "affinityIntent": "worsen"
         }

@@ -1698,9 +1698,13 @@
       const bits = [];
       for (const l of rep || []) {
         if (l.k === 'rest') bits.push('You rested.');
-        else if (l.k === 'travelling') bits.push(`You are travelling to ${W.region(l.to).name}. ${l.daysLeft} days remain.`);
+        else if (l.k === 'travelling') {
+          const place = Pass2.inlineName(W.region(l.to).name);
+          const left = Number(l.daysLeft) === 1 ? '1 day remains.' : `${l.daysLeft} days remain.`;
+          bits.push(`You are travelling to ${place}. ${left}`);
+        }
         else if (l.k === 'drink') bits.push('You drank your fill.');
-        else if (l.k === 'arrive') bits.push(`You reached ${W.region(l.region).name}.`);
+        else if (l.k === 'arrive') bits.push(`You reached ${Pass2.inlineName(W.region(l.region).name)}.`);
       }
       if (!bits.length && !(s.records && s.records.beatsPlayedDay === s.day)) bits.push('Nothing else disturbed your day.');
       return bits.join(' ');
@@ -1835,13 +1839,19 @@
       if (!meeting || p.presence === 'watch' || p.presence === 'stone') return null;
       const npc = s.npcs[p.catId];
       if (!npc) return null;
-      if (p.asideText) return { kind: 'speech', speaker: npc.name, text: p.asideText };
+      const asBeat = (line) => {
+        const spoken = /^[“"]/.test(String(line || '').trim());
+        return spoken
+          ? { kind: 'speech', speaker: npc.name, speakerId: npc.id, text: line }
+          : { kind: 'narration', speakerId: npc.id, text: line };
+      };
+      if (p.asideText) return asBeat(p.asideText);
       if (npc.asideSaid) return null;
       const line = Motives && Motives.asideLine(npc.id, npc.name);
       if (!line) return null;
       npc.asideSaid = true;
       p.asideText = line;
-      return { kind: 'speech', speaker: npc.name, text: line };
+      return asBeat(line);
     }
     function sceneBeats(s) {
       const p = s.pending;

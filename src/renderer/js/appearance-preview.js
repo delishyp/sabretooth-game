@@ -109,7 +109,7 @@
       sel.disabled = !pres.enabled;
       if (!pres.enabled) {
         const o = document.createElement('option');
-        o.textContent = 'Unavailable — no artwork registered';
+        o.textContent = 'No artwork for this option yet.';
         sel.append(o);
       } else {
         for (const opt of pres.options) {

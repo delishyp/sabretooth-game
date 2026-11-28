@@ -160,7 +160,7 @@
           const id = read.speakerIds && read.speakerIds[i];
           const npc = id && s.npcs[id];
           const beat = { kind: 'narration', text };
-          if (npc) { beat.speaker = npc.name; beat.speakerId = npc.id; }
+          if (npc) beat.speakerId = npc.id;
           return beat;
         }),
         beatIndex: 0, choices: [], result: false, day: s.day, factId: key, cats: read.cats,
@@ -447,12 +447,21 @@
     };
   }
   function gossipBeat(speaker, line, template) {
+    const speakerId = line && line.speaker || null;
     if (line && typeof line === 'object') {
       const parts = Array.isArray(line.parts) ? line.parts : [];
-      const text = parts.map((part) => (part && (part.say || part.beat)) || '').filter(Boolean).join(' ');
-      return { kind: 'speech', speaker: speaker, speakerId: line.speaker || null, parts, text };
+      return parts.map((part) => {
+        if (part && part.say != null) return { kind: 'speech', speaker, speakerId, text: part.say };
+        if (part && part.beat != null) return { kind: 'narration', text: part.beat };
+        return null;
+      }).filter(Boolean);
     }
-    return { kind: 'speech', speaker, text: String(template || '').replace('{fact}', line || '') };
+    const fact = String(line || '');
+    const narration = String(template || '').split('“')[0].replace(/\{fact\}/g, '').trim();
+    return [
+      { kind: 'narration', text: narration || '{catName} leans in and lowers {his} voice.' },
+      { kind: 'speech', speaker, speakerId, text: fact }
+    ];
   }
   function speakableFact(s, factId, opts) {
     return Pass2.gossipPhrase(factId, s && s.runId, phraseCtx(s, opts));
@@ -509,7 +518,11 @@
     } else {
       kind = openerKind(picked);
       if (kept && kept.line) beats.push({ kind: 'speech', speaker: picked.name, speakerId: picked.id, text: kept.line });
-      beats.push({ kind: 'narration', speaker: 'npc', text: OPENERS[kind] || OPENERS.baseline });
+      for (const beat of Pass2.approachBeats(kind)) {
+        const next = { kind: beat.kind, text: beat.text };
+        if (beat.kind === 'speech') { next.speaker = picked.name; next.speakerId = picked.id; }
+        beats.push(next);
+      }
       facts = knownFacts(s, picked.id, opts.knowsFact || (() => false));
       let told = null;
       const knowledge = s.worldMemory && s.worldMemory.knowledge || {};
@@ -530,7 +543,7 @@
           break;
         }
       }
-      if (told) beats.push(gossipBeat(picked.name, told, Pass2.lines()['lone-actions.js:gossipBeat']));
+      if (told) beats.push(...gossipBeat(picked.name, told, Pass2.lines()['lone-actions.js:gossipBeat']));
     }
     const knows = opts.knowsFact || (() => false);
     const playerFacts = picked ? knownFacts(s, 'player', knows).filter((id) => !facts.includes(id)) : [];
@@ -784,9 +797,15 @@
     const leader = members.find((n) => opts.leaderIds && opts.leaderIds.includes(n.id)) || null;
     const den = (opts.den && opts.den(pride)) || null;
     const lines = [fillTokens(LINES.scout, { pride: name })];
-    if (members.length) lines.push(`${members.map((n) => n.name).slice(0, 3).join(', ')} ${members.length > 1 ? 'are' : 'is'} on the border.`);
-    else lines.push(`You can't see any ${name} cats on the border.`);
-    if (leader) lines.push(`${leader.name} is over at ${opts.regionName(leader.lastRegion || den || s.region)}.`);
+    const onBorder = members.filter((n) => n.lastRegion === s.region && (!leader || n.id !== leader.id));
+    if (onBorder.length) {
+      const names = onBorder.map((n) => n.name).slice(0, 3).join(', ');
+      lines.push(`${names} ${onBorder.length > 1 ? 'are' : 'is'} walking the border.`);
+    } else lines.push(`You can't see any ${name} cats on the border.`);
+    if (leader) {
+      const where = String(opts.regionName(leader.lastRegion || den || s.region) || '').replace(/^The /, '');
+      lines.push(`${leader.name} is over at the ${where}.`);
+    }
     if (den) lines.push(`Prey on their land looks ${preyWord(opts.preyValue(den))}.`);
     const standing = (opts.standing && opts.standing(pride)) || 0;
     const standingLine = Pass2.scoutStanding(standing, name);
@@ -927,7 +946,10 @@
       rememberFact(s, factId, { kind: 'pride_aid', summary: `You walked a cub back to ${mother.name}.`, participants: ['player', mother.id, p.cubId], prideIds: [p.pride], skill: 'grooming', xpOutcome: 10, xpGranted: false });
       const Reputation = typeof require === 'function' ? require('./reputation') : (typeof self !== 'undefined' ? self.Reputation : null);
       if (Reputation) Reputation.add(s, { axis: 'mercy', sign: 1, weightClass: 'medium', deedId: 'pride_aid', receiptKey: factId + '/rep', day: s.day });
-      p.beats = (p.beats || []).concat([{ kind: 'narration', text: fillTokens(LINES['cub.help'], { mother: mother.name }), speaker: mother.name, speakerId: mother.id }]);
+      p.beats = (p.beats || []).concat([
+        { kind: 'narration', text: 'You nudge the cub to its feet and walk beside it until ' + mother.name + ' comes running to meet you.' },
+        { kind: 'speech', speaker: mother.name, speakerId: mother.id, text: 'You found our cub! Thank you.' }
+      ]);
       p.resultLine = '';
       p.prideDelta = 5;
     } else {

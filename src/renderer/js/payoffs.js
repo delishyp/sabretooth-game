@@ -41,7 +41,12 @@
   const PRIDES = { highcrag: true, bonefield: true, mistwood: true };
 
   function fill(text, vars) {
-    return String(text || '').replace(/\{(\w+)\}/g, (m, k) => (vars && Object.prototype.hasOwnProperty.call(vars, k) && vars[k] != null ? String(vars[k]) : m));
+    return String(text || '').replace(/\{(\w+)\}/g, (m, k, offset, src) => {
+      if (!vars || !Object.prototype.hasOwnProperty.call(vars, k) || vars[k] == null || vars[k] === '') return m;
+      let value = String(vars[k]);
+      if (k === 'zoneName' && /\S/.test(String(src).slice(0, offset))) value = value.replace(/^The /, 'the ');
+      return value;
+    });
   }
   function varsFor(s, npc, extra) {
     return Object.assign({
@@ -51,11 +56,29 @@
       sourceName: ''
     }, extra || {});
   }
+  function visibleRow(rows, npc) {
+    const list = Array.isArray(rows) ? rows : [];
+    const ctx = { npc: npc || {}, player: {} };
+    return list.find((row) => !row || !row.when || (Beats && Beats.beatOk && Beats.beatOk({ kind: 'narration', text: row.text || 'x', when: row.when }, ctx))) || null;
+  }
+  function rowBeats(row, npc, vars) {
+    if (row && Array.isArray(row.parts) && row.parts.length) {
+      return row.parts.map((part) => {
+        if (part && part.say != null) return { kind: 'speech', speaker: npc && npc.name, text: fill(part.say, vars) };
+        if (part && part.beat != null) return { kind: 'narration', text: fill(part.beat, vars) };
+        return null;
+      }).filter(Boolean);
+    }
+    return [{ kind: 'narration', text: fill(row && row.text, vars) }];
+  }
+  function pack(rows, npc, vars) {
+    const row = visibleRow(rows, npc);
+    if (!row) return null;
+    return { text: fill(row.text, vars), beats: rowBeats(row, npc, vars) };
+  }
   function oneLine(rows, npc, vars) {
-    const beats = (Array.isArray(rows) ? rows : []).map((row) => ({ kind: 'speech', text: row.text, when: row.when }));
-    const shown = Beats && Beats.visible ? Beats.visible(beats, { npc, player: {} }) : [];
-    if (shown.length !== 1) return '';
-    return fill(shown[0].text, vars);
+    const packed = pack(rows, npc, vars);
+    return packed ? packed.text : '';
   }
   function queue(s) {
     if (!s.records) s.records = {};
@@ -81,12 +104,13 @@
     if (rows.some((item) => item.id === row.id && item.catId === row.catId && !item.fired)) return;
     rows.push(Object.assign({ fired: false }, row));
   }
-  function scene(s, npc, id, line, choices, extra) {
+  function scene(s, npc, id, packed, choices, extra) {
+    const line = packed && packed.text != null ? packed.text : packed;
+    const beats = packed && packed.beats && packed.beats.length ? packed.beats : [{ kind: 'narration', text: line }];
     return {
       payoff: true, lone: true, eventId: `payoff.${id}`, title: npc.name,
       catId: npc.id, catName: npc.name, payoffId: id,
-      beats: [{ kind: 'speech', speaker: npc.name, text: line }],
-      beatIndex: 0, choices: choices || [], summary: choices && choices.length ? '' : line,
+      beats, beatIndex: 0, choices: choices || [], summary: choices && choices.length ? '' : line,
       day: s.day
     };
   }
@@ -178,8 +202,8 @@
   }
   function youCame(s, npc) {
     const row = s.records && s.records.rendezvous || {};
-    const line = oneLine(data['2.2_you_came'], npc, varsFor(s, npc, { zoneName: row.zoneName || '' }));
-    return scene(s, npc, '2.2', line, []);
+    const line = pack(data['2.2_you_came'], npc, varsFor(s, npc, { zoneName: row.zoneName || '' }));
+    return line ? scene(s, npc, '2.2', line, []) : null;
   }
   function settleRendezvous(s) {
     const row = s.records && s.records.rendezvous;
@@ -211,23 +235,23 @@
     const vars = varsFor(s, npc, { zoneName: row.zoneName || '' });
     let built = null;
     if (row.id === '1.3') {
-      const line = oneLine(data['1.3_knows_name_opener'], npc, vars);
+      const line = pack(data['1.3_knows_name_opener'], npc, vars);
       built = line ? scene(s, npc, '1.3', line, []) : null;
     } else if (row.id === '1.5') {
-      const line = oneLine(data['1.5_still_alone'].opener, npc, vars);
+      const line = pack(data['1.5_still_alone'].opener, npc, vars);
       built = line ? scene(s, npc, '1.5', line, choiceRows(data['1.5_still_alone'].choices, npc, vars)) : null;
     } else if (row.id === '2.3') {
-      const line = oneLine(data['2.3_i_waited'].opener, npc, vars);
+      const line = pack(data['2.3_i_waited'].opener, npc, vars);
       built = line ? scene(s, npc, '2.3', line, choiceRows(data['2.3_i_waited'].choices, npc, vars)) : null;
     } else if (row.id === '3.3') {
-      const line = oneLine(data['3.3_ate_whole_thing'].opener, npc, vars);
+      const line = pack(data['3.3_ate_whole_thing'].opener, npc, vars);
       built = line ? scene(s, npc, '3.3', line, choiceRows(data['3.3_ate_whole_thing'].choices, npc, vars)) : null;
     }
     if (built) row.fired = true;
     return built;
   }
   function openHeard(s, npc, factId, source) {
-    const line = oneLine(data['1.4_pridemate_heard_opener'], npc, varsFor(s, npc, { sourceName: source }));
+    const line = pack(data['1.4_pridemate_heard_opener'], npc, varsFor(s, npc, { sourceName: source }));
     if (!line) return null;
     if (!s.records) s.records = {};
     s.records.payoffHeard = true;
@@ -236,7 +260,7 @@
     return built;
   }
   function openSeeking(s, npc) {
-    const line = oneLine(data['1.5_seeking_company_gossip_opener'], npc, varsFor(s, npc));
+    const line = pack(data['1.5_seeking_company_gossip_opener'], npc, varsFor(s, npc));
     if (!line) return null;
     if (!s.records) s.records = {};
     s.records.payoffSeekingHeard = true;

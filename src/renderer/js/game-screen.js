@@ -623,7 +623,7 @@
         const titled = rows.filter((row) => row.level >= 3).sort((a, b) => b.level - a.level || Reputation.TIE.indexOf(a.axis) - Reputation.TIE.indexOf(b.axis))[0];
         const root = el('div', 'reputation-screen');
         root.append(el('h2', 'home-panel-title', 'Reputation'));
-        root.append(el('p', 'rep-renown', titled ? titled.word : Reputation.unknownLine()));
+        root.append(el('p', 'rep-renown', titled ? titled.word : Reputation.unknownLine('player')));
         const axes = el('div', 'rep-axes');
         const names = { mercy: 'Mercy', honour: 'Honour', courage: 'Courage' };
         for (const row of rows) {
@@ -641,6 +641,7 @@
         if (feed) root.append(el('p', 'rep-feed', feed));
         p.append(root);
       } else if (view === 'lore') {
+        s._regionName = (id) => { try { return W.region(id).name; } catch (e) { return ''; } };
         const bookCopy = Tutorial && Tutorial.copy && Tutorial.copy.loreBook;
         const entries = (Tutorial && s.tutorial && Tutorial.view(s, tutorialFacts()).guide) || [];
         const model = LoreBook ? LoreBook.book(s, { heading: bookCopy && bookCopy.sectionHeading, entries }) : [];

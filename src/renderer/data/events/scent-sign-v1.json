@@ -7,7 +7,7 @@
     "The wind shifts and brings you something. You turn into it and breathe in slowly.",
     "You find a rubbing post and a scuffed patch of earth beside it, and you settle in to read what's been left there."
   ],
-  "catKnown": "{name}'s scent is everywhere here, rubbed on the stones and soaked into the earth. {name} comes this way often.",
+  "catKnown": "The scent is everywhere here, rubbed on the stones and soaked into the earth. {name} comes this way often.",
   "catStrange": {
     "male": "A tom you don't know comes this way often. The scent is strong and fresh on every stone.",
     "female": "A female cat you don't know comes this way often. The scent is light and clings to the stems."

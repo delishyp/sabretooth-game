@@ -490,7 +490,7 @@ Decisions:
     "creator.hint.mouse": "Click a button to change your cat, then Next.",
     "creator.hint.mousePersonality": "Drag a slider or pick a preset, then Next.",
 
-    "creator.preview.alt": "Portrait of {catName}, a {sex} sabrecat with a {coat} coat, {markings}, and {eyes} eyes.",
+    "creator.preview.alt": "Portrait of {catName}, a {sex} sabretooth. Coat: {coat}. Markings: {markings}. Eyes: {eyes}.",
     "creator.preview.markings.none": "no markings",
     "creator.preview.markings.spotted": "spotted markings",
     "creator.preview.markings.faintstripe": "faint stripes"

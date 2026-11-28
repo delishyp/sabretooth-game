@@ -97,7 +97,7 @@
   },
   "bf09": {
     "motive": "Pounce on everything.",
-    "aside": "The cub growls a tiny growl and pounces on your bobtail.",
+    "aside": "The cub growls a tiny growl and pounces on your tail.",
     "gossip": "“{name} has already started picking fights with the grass.”"
   },
   "bf10": {
@@ -188,7 +188,7 @@
   "ln08": {
     "motive": "Find the family she lost; can't stop searching the river.",
     "aside": "“Have you seen any cubs along the river? Anywhere at all? I keep looking.”",
-    "gossip": "“{name} walks the river every day, looking for the cubs it took.”"
+    "gossip": "“{name} walks the river every day, still looking for the family that was lost.”"
   },
   "ln09": {
     "motive": "Find his way back to Mistwood, and dreads facing those who were on the ice.",

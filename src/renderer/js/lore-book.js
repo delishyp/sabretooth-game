@@ -71,18 +71,47 @@
     const npc = id && state && state.npcs && state.npcs[id];
     return (npc && npc.name) || '';
   }
+  const TITLES = {
+    scout: 'Scouted a border', seen_by_player: 'Someone you saw', steal: 'A kill you took', aid: 'A cat you helped',
+    side: 'A quarrel you joined', spar: 'A play-fight', petition: 'A case you carried', refused_share: 'A kill you kept',
+    hunt_steal: 'A fight over a kill', scent_sign: 'Scent you read', watched_meadows: 'The herd you watched',
+    hunted_at_meadows: 'A hunt at the meadows'
+  };
+  function inlinePlace(name) {
+    return String(name || '').replace(/^The /, 'the ');
+  }
   function varsFor(state, stored) {
     const vars = Object.assign({}, (state && state._loreVars) || {});
-    const ids = (stored && stored.catIds) || [];
+    const ids = ((stored && stored.catIds) || []).filter((id) => id && id !== 'player');
     if (!vars.name) vars.name = catName(state, ids[0]);
     if (!vars.subjectName) vars.subjectName = catName(state, ids[1]) || vars.name;
     if (!vars.sourceName) vars.sourceName = catName(state, stored && stored.how && stored.how.sourceCatId);
-    if (!vars.zoneName && stored && stored.regionId) vars.zoneName = (state && state._regionName && state._regionName(stored.regionId)) || '';
+    if (!vars.zoneName && stored && stored.regionId && state && state._regionName) vars.zoneName = state._regionName(stored.regionId) || '';
+    if (vars.zoneName) vars.zoneName = inlinePlace(vars.zoneName);
     if (!vars.pride && stored && stored.prideId) {
       const own = state && state.records && state.records.pride;
       vars.pride = (own && own.id === stored.prideId && own.name) || '';
     }
     return vars;
+  }
+  function fallbackBody(kind, vars, rumour) {
+    const zone = vars.zoneName || '';
+    if (kind === 'scout') return 'You scouted a pride border.';
+    if (kind === 'seen_by_player') return zone ? 'You saw a cat at ' + zone + '.' : 'You saw a cat.';
+    if (kind === 'aid' && rumour) {
+      const who = vars.subjectName || 'someone';
+      return zone ? 'A cat told you ' + who + ' stepped in to help someone at ' + zone + '.' : 'A cat told you ' + who + ' stepped in to help someone.';
+    }
+    if (kind === 'aid') return zone ? 'You stepped in to help a cat at ' + zone + '.' : 'You stepped in to help a cat.';
+    return null;
+  }
+  function filled(text, vars) {
+    let missing = false;
+    const body = String(text || '').replace(/\{(\w+)\}/g, (m, k) => {
+      if (!vars || !vars[k]) { missing = true; return m; }
+      return String(vars[k]);
+    });
+    return missing ? null : body;
   }
   function entryText(id, stored, vars) {
     const common = (copy.common_knowledge || []).find((row) => row.id === id);
@@ -90,13 +119,20 @@
     const kind = kindOf(id);
     const rumour = stored && stored.section === 'rumour';
     const bank = rumour && copy.rumour && copy.rumour[kind];
-    if (rumour && bank) {
+    if (rumour) {
+      if (!bank || !bank.told) return null;
       const falseTale = stored.rumour && stored.rumour.true === false && bank.false_variant;
-      const body = falseTale ? bank.false_variant : (bank.told || '');
-      return { title: kind, body: fill(body, vars), how: fill(HOW.heard || '', vars), struck: !!(stored.rumour && stored.rumour.state === 'false') };
+      const raw = falseTale ? bank.false_variant : bank.told;
+      const body = filled(raw, vars) || fallbackBody(kind, vars, true);
+      if (!body || /\{[a-zA-Z]+\}/.test(body)) return null;
+      return { title: TITLES[kind] || kind, body, how: filled(HOW.heard || '', vars) || '', struck: !!(stored.rumour && stored.rumour.state === 'false') };
     }
-    const line = LEARNED[kind] || HOW.unknown || '';
-    return { title: kind || id, body: fill(line, vars), how: fill(stored && stored.how && stored.how.kind === 'visited' ? HOW.visited : HOW.unknown, vars) };
+    const line = LEARNED[kind];
+    if (!line) return null;
+    const body = filled(line, vars) || fallbackBody(kind, vars, false);
+    if (!body || /\{[a-zA-Z]+\}/.test(body)) return null;
+    const how = stored && stored.how && stored.how.kind === 'visited' ? HOW.visited : HOW.unknown;
+    return { title: TITLES[kind] || kind, body, how: filled(how || '', vars) || '' };
   }
   function book(state, guide) {
     const s = state || {};
@@ -111,6 +147,7 @@
     Object.keys(lore).forEach((id) => {
       const stored = lore[id];
       const text = entryText(id, stored, varsFor(s, stored));
+      if (!text) return;
       const row = { id, title: text.title, body: text.body, how: text.how, seen: stored.seen !== false ? true : false, struck: !!text.struck };
       if (stored.section === 'common') common.push(row);
       else if (stored.section === 'rumour') rumours.push(row);
@@ -119,7 +156,8 @@
     common.sort((a, b) => (lore[a.id].order || 0) - (lore[b.id].order || 0));
     const notes = [];
     ((s.map && s.map.visited) || []).forEach((id) => {
-      notes.push({ id, descriptionKey: 'map.region.' + id + '.description', how: fill(HOW.visited || '', { zoneName: id }) });
+      const place = (s._regionName && s._regionName(id)) || id;
+      notes.push({ id, title: place, descriptionKey: 'map.region.' + id + '.description', how: fill(HOW.visited || '', { zoneName: place }) });
     });
     ((s.world && s.world.agreements) || []).forEach((row) => {
       if (row.state !== 'active') return;

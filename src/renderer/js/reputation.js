@@ -166,6 +166,9 @@
     syncFacts(state, actor);
     return { duplicate: false, level: rep.levels[actor][axis], rep };
   }
-  function unknownLine() { return (copy.directory && copy.directory.unknown) || ''; }
+  function unknownLine(who) {
+    if (who === 'player' && copy.directory && copy.directory.unknown_player) return copy.directory.unknown_player;
+    return (copy.directory && copy.directory.unknown) || '';
+  }
   return { WEIGHT, THRESHOLDS, GATE, AXES, TIE, empty, store, rawLevel, spanOf, hysteresis, add, seed, view, titles, word, unknownLine, syncFacts };
 });

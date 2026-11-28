@@ -140,11 +140,15 @@
       const told = row.kind === 'ford_friend' ? gossipFact(s, npc, ctx) : null;
       if (told && told.line) {
         const line = told.line;
-        if (line && typeof line === 'object') {
-          const parts = Array.isArray(line.parts) ? line.parts : [];
-          const text = parts.map((part) => (part && (part.say || part.beat)) || '').filter(Boolean).join(' ');
-          beats.push({ kind: 'speech', speaker: npc.name, speakerId: line.speaker || null, parts, text });
-        } else beats.push({ kind: 'speech', speaker: npc.name, text: Pass2.lines()['followups.js:gossipBeat'].replace('{fact}', line) });
+        if (line && typeof line === 'object' && Array.isArray(line.parts)) {
+          line.parts.forEach((part) => {
+            if (part && part.say != null) beats.push({ kind: 'speech', speaker: npc.name, speakerId: line.speaker || npc.id, text: part.say });
+            else if (part && part.beat != null) beats.push({ kind: 'narration', text: part.beat });
+          });
+        } else {
+          beats.push({ kind: 'narration', text: '{catName} lowers {his} voice.' });
+          beats.push({ kind: 'speech', speaker: npc.name, speakerId: npc.id, text: line });
+        }
         learn(s, told.id);
       }
       return {

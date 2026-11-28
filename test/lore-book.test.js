@@ -45,16 +45,17 @@ test('the book has Common knowledge, Learned, Rumours, Useful notes, and the Gui
 test('a rumour is not filed as something learned, and a visited region becomes a useful note', () => {
   const model = LoreBook.book({
     map: { visited: ['split_rock'] },
+    npcs: { hc01: { name: 'Hailstride' } },
+    _regionName: () => 'the Split Rock',
     worldMemory: {
       knowledge: {
         'kept/private': { scope: 'private' },
-        'heard/highcrag': { scope: 'private', rumorPride: 'highcrag', rumorDay: 4 }
+        'run/aid/heard': { scope: 'private', rumorPride: 'highcrag', rumorDay: 4, participantIds: ['hc01'], regionId: 'split_rock', sourceCatId: 'hc01' }
       }
     }
   }, { heading: 'Guide', entries: [{ id: 'goal.first_day', title: 'Get your bearings', body: 'Eat, and look at the land.' }] });
-  assert.strictEqual(section(model, 'learned').entries[0].id, 'kept/private');
-  assert.ok(section(model, 'learned').entries[0].body);
-  assert.strictEqual(section(model, 'rumours').entries[0].id, 'heard/highcrag');
+  assert.ok(!section(model, 'learned').entries.some((row) => row.id === 'kept/private'));
+  assert.strictEqual(section(model, 'rumours').entries[0].id, 'run/aid/heard');
   assert.ok(!JSON.stringify(section(model, 'rumours').entries).includes('"true"'));
   assert.strictEqual(section(model, 'notes').entries[0].descriptionKey, 'map.region.split_rock.description');
   assert.strictEqual(section(model, 'guide').entries[0].title, 'Get your bearings');

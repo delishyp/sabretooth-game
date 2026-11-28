@@ -150,9 +150,9 @@
       return { kind: who.speaker ? (beat.kind || 'speech') : 'narration', speaker: who.speaker, speakerId: who.speakerId, parts, text };
     }
     const spoken = fill(beat.text, vars);
-    const text = (beat.kind === 'speech' || who.speaker) ? curlySay(spoken) : spoken;
-    if (beat.kind === 'speech' || who.speaker) return { kind: 'speech', speaker: who.speaker || beat.speaker || (ctx && ctx.npc && ctx.npc.name) || '', speakerId: who.speakerId, text };
-    return { kind: 'narration', text };
+    if (beat.kind === 'narration') return { kind: 'narration', text: spoken, speakerId: beat.speakerId || '' };
+    const text = curlySay(spoken);
+    return { kind: 'speech', speaker: who.speaker || beat.speaker || (ctx && ctx.npc && ctx.npc.name) || '', speakerId: who.speakerId, text };
   }
   return { band, pronouns, fill, curlySay, materialize, validBeats, visible, line, beatOk, removed };
 });

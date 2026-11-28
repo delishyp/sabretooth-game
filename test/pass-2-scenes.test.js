@@ -23,7 +23,7 @@ test('every biome has an arrival and a drink, and the covered scenes have no pla
   for (const biome of Pass2.BIOMES) {
     assert.ok(mapBiomes.has(biome), biome);
     const line = Pass2.arrival(biome, 'The Place', true);
-    assert.ok(line.arrive.includes('The Place') || !Pass2.ARRIVE[biome].includes('{region}'));
+    assert.ok(line.arrive.includes('the Place') || line.arrive.includes('The Place') || !Pass2.ARRIVE[biome].includes('{region}'));
     assert.ok(line.drink);
     assert.ok(!/PLACEHOLDER/.test(line.arrive + line.drink));
   }

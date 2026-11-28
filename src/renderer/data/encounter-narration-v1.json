@@ -1467,7 +1467,7 @@
         ],
         "fail": [
           {
-            "text": "You press in, and a spear darts out — a short, sharp jab. The sting is bright, and the standoff holds.",
+            "text": "You press in, and a spear darts out in a short, sharp jab. The sting is bright, and the standoff holds.",
             "id": "fights.intimidate.0.fail.a"
           },
           {

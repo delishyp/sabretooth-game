@@ -468,7 +468,7 @@
         "id": "guide.goal.found",
         "of": "goal.found",
         "title": "Found a pride",
-        "body": "You and {mateName} can Found a pride, but only on land marked Unclaimed. Travel there if the ground you're standing on is already Claimed by a pride.",
+        "body": "You and your mate can Found a pride, but only on land marked Unclaimed. Travel there if the ground you're standing on is already Claimed by a pride.",
         "tokens": [
           "mateName"
         ]
@@ -483,7 +483,7 @@
         "id": "guide.goal.court",
         "of": "goal.court",
         "title": "Court a mate",
-        "body": "You and {catName} are Bonded, and Court is open during the mating season. If {catName} belongs to a pride, you must also Ask the leader about that cat.",
+        "body": "Once you and a cat are Bonded, Court is open during the mating season. If that cat belongs to a pride, you must also Ask the leader about it.",
         "tokens": [
           "catName"
         ]

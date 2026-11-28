@@ -6,10 +6,11 @@ name: Upgrade check
 # Per-still head boxes, ears inside, toast clear of the Lore book.
 # Silent in-app step is 0.1.11 to 0.1.11-test.1.
 # Region-moment gossip, the newest unknown fact, and mate den learning.
+# Saga text: narration stays out of speech quotes.
 on:
   workflow_dispatch:
   push:
-    branches: [cursor/s1-gossip-region-0111]
+    branches: [cursor/s1-gossip-region-0111, cursor/bugfix-0111]
     paths:
       - package.json
       - package-lock.json

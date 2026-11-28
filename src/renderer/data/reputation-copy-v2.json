@@ -183,6 +183,7 @@
  "directory": {
   "field_label": "Reputation",
   "unknown": "Nothing said of them yet",
+  "unknown_player": "Nobody's said anything about you yet.",
   "meeting_card_unknown": "Nothing said of them yet"
  },
  "my_pride": {
