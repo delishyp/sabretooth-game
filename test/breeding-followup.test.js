@@ -609,6 +609,90 @@ test('assertPlainState throws when one AI cat is listed in a pride and the pool'
   assert.throws(() => Slice.assertPlainState(twin), /cat 33 is in both/);
 });
 
+function catOf(id) {
+  return { id: id, genes: { sireId: null, damId: null } };
+}
+function aiPlaces(state, id) {
+  const key = String(id);
+  const ai = state.records.breeding.ai;
+  const found = [];
+  for (const name of ['highcrag', 'bonefield', 'mistwood']) {
+    (ai.prides[name] || []).forEach((cat, index) => {
+      if (cat && String(cat.id) === key) found.push(name + '[' + index + ']');
+    });
+  }
+  (ai.pool || []).forEach((cat, index) => {
+    if (cat && String(cat.id) === key) found.push('pool[' + index + ']');
+  });
+  return found;
+}
+function repairTwice(state) {
+  const nextId = state.records.breeding.ai.kin && state.records.breeding.ai.kin.nextId;
+  Breeding.migrateSave(state);
+  Slice.assertPlainState(state);
+  if (nextId != null) assert.ok(state.records.breeding.ai.kin.nextId >= nextId, 'nextId dropped from ' + nextId);
+  const once = JSON.parse(JSON.stringify(state));
+  Breeding.migrateSave(state);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(state)), once);
+  Slice.assertPlainState(state);
+}
+
+test('migrateSave puts a cat that was saved in two places into exactly one', () => {
+  const slots = j('world-slots.json');
+  const lived = E.newRun({ mainCat: player, seed: 11, worldSeed: 11, runId: 'dedupe', deathRule: 'permadeath' });
+  lived.records.pride = { id: 'pride-ids', name: 'Ids', territory: 'highcrag' };
+  lived.records.seasonEndShown = true;
+  quiet(lived);
+  while (lived.day < 22) {
+    Breeding.onDay(lived, { slots });
+    lived.day += 1;
+    lived.absDay = lived.day;
+  }
+  const mist = lived.records.breeding.ai.prides.mistwood;
+  const cat22 = mist.find((cat) => cat.id === 22);
+  assert.ok(cat22, 'day 22 mistwood has no cat 22');
+  lived.records.breeding.ai.pool.push(cat22);
+  assert.ok(aiPlaces(lived, 22).length > 1);
+  const nextBefore = lived.records.breeding.ai.kin.nextId;
+  repairTwice(lived);
+  assert.deepStrictEqual(aiPlaces(lived, 22), ['mistwood[' + mist.indexOf(cat22) + ']']);
+  assert.ok(lived.records.breeding.ai.kin.nextId >= nextBefore);
+
+  const playerPride = {
+    seed: 11, worldSeed: 11, day: 22, absDay: 22,
+    cat: { catId: 'c1', ageSeasons: 12, lifeStage: 'adult', genes: { v: 2, loci: {} } },
+    npcs: { mate1: { id: 'mate1', dead: false, faction: 'pride-ids' } },
+    records: {
+      pride: { id: 'pride-ids' },
+      members: [{ catId: 40 }, { catId: 42 }, { catId: 'mate1' }],
+      breeding: {
+        ai: {
+          kin: { nextId: 100, parents: {}, rngState: 5, pairUps: 1, rngFromWorldSeed: true, worldSeed: 11 },
+          prides: {
+            highcrag: [catOf(40), catOf(7)],
+            bonefield: [catOf(7), catOf(8), catOf(9)],
+            mistwood: [catOf(8), catOf(9)]
+          },
+          pool: [catOf(40), catOf(41), catOf(9), catOf(42)],
+          regs: { highcrag: 4, bonefield: 3, mistwood: 3 }
+        }
+      }
+    }
+  };
+  playerPride.records.breeding.ai.kin.moves = [{ id: 7, pride: 'highcrag' }, { id: 7, pride: 'bonefield' }];
+  playerPride.records.breeding.ai.kin.home = { 7: 'highcrag', 8: 'mistwood' };
+  repairTwice(playerPride);
+  assert.deepStrictEqual(aiPlaces(playerPride, 40), [], 'an AI pride copy of a player cat is dropped');
+  assert.deepStrictEqual(aiPlaces(playerPride, 42), [], 'a pool copy of a player cat is dropped');
+  assert.ok(playerPride.records.members.some((row) => row.catId === 40));
+  assert.ok(playerPride.records.members.some((row) => row.catId === 42));
+  assert.deepStrictEqual(aiPlaces(playerPride, 41), ['pool[0]']);
+  assert.deepStrictEqual(aiPlaces(playerPride, 7), ['bonefield[0]'], 'latest kin move');
+  assert.deepStrictEqual(aiPlaces(playerPride, 8), ['mistwood[0]'], 'kin home');
+  assert.deepStrictEqual(aiPlaces(playerPride, 9), ['bonefield[1]'], 'no kin record, first roster pride');
+  assert.strictEqual(playerPride.records.breeding.ai.kin.nextId, 100);
+});
+
 test('bumpOvercrowding records the day it checked', () => {
   const row = Breeding.bumpOvercrowding({ seasonsOver: 0, lastCheck: null }, 9, 2, 21);
   assert.strictEqual(row.lastCheck, 21);

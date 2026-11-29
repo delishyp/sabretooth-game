@@ -293,8 +293,124 @@
     const n = hashSeed(String(worldSeed >>> 0) + ':' + String(day || 1));
     return n || 1;
   }
+  function placeKey(cat) {
+    if (!cat || cat.id == null || cat.id === '') return null;
+    return String(cat.id);
+  }
+  function playerPlaceIds(state) {
+    const pride = state && state.records && state.records.pride;
+    if (!pride) return new Set();
+    const ids = new Set();
+    if (state.cat && !state.dead) {
+      const id = state.cat.catId || state.cat.id;
+      if (id != null && id !== '') ids.add(String(id));
+    }
+    const members = state.records.members;
+    if (Array.isArray(members)) {
+      for (const row of members) {
+        const id = row && (row.catId || row.id);
+        if (id != null && id !== '') ids.add(String(id));
+      }
+    }
+    for (const npc of Object.values(state.npcs || {})) {
+      if (!npc || npc.dead || npc.faction !== pride.id) continue;
+      const id = npc.id || npc.catId;
+      if (id != null && id !== '') ids.add(String(id));
+    }
+    return ids;
+  }
+  function prideNames(prides) {
+    const names = [];
+    const seen = new Set();
+    for (const name of PRIDES) {
+      if (Object.prototype.hasOwnProperty.call(prides, name)) {
+        names.push(name);
+        seen.add(name);
+      }
+    }
+    for (const name of Object.keys(prides).sort()) if (!seen.has(name)) names.push(name);
+    return names;
+  }
+  function recordedPride(kin, id, present) {
+    if (!kin) return null;
+    const moves = Array.isArray(kin.moves) ? kin.moves : [];
+    for (let i = moves.length - 1; i >= 0; i--) {
+      const row = moves[i];
+      if (!row) continue;
+      const rowId = Array.isArray(row) ? row[0] : row.id;
+      const pride = Array.isArray(row) ? row[1] : row.pride;
+      if (rowId == null || String(rowId) !== id) continue;
+      if (present.has(pride)) return pride;
+    }
+    const home = plainObject(kin.home) ? kin.home : (plainObject(kin.pride) ? kin.pride : null);
+    if (!home) return null;
+    const named = home[id];
+    return present.has(named) ? named : null;
+  }
+  function keepInPlace(list, keep) {
+    const next = [];
+    const seen = new Set();
+    for (const cat of list) {
+      const key = placeKey(cat);
+      if (key != null && seen.has(key)) continue;
+      if (!keep(cat)) continue;
+      if (key != null) seen.add(key);
+      next.push(cat);
+    }
+    list.length = 0;
+    for (const cat of next) list.push(cat);
+  }
+  // One id, one place. The player's pride wins, then an AI pride wins over the pool.
+  // Two AI prides: the latest kin.moves entry that names one of those prides, else kin.home, else roster order.
+  function dedupeAiPlaces(state) {
+    const ai = state && state.records && state.records.breeding && state.records.breeding.ai;
+    if (!plainObject(ai) || !plainObject(ai.prides)) return;
+    const order = prideNames(ai.prides);
+    const player = playerPlaceIds(state);
+    const kin = plainObject(ai.kin) ? ai.kin : null;
+    const present = new Map();
+    for (const name of order) {
+      const list = ai.prides[name];
+      if (!Array.isArray(list)) continue;
+      for (const cat of list) {
+        const key = placeKey(cat);
+        if (key == null) continue;
+        if (!present.has(key)) present.set(key, new Set());
+        present.get(key).add(name);
+      }
+    }
+    const winner = new Map();
+    for (const [key, names] of present) {
+      if (player.has(key)) {
+        winner.set(key, 'player');
+        continue;
+      }
+      const recorded = recordedPride(kin, key, names);
+      if (recorded) winner.set(key, recorded);
+      else {
+        for (const name of order) if (names.has(name)) { winner.set(key, name); break; }
+      }
+    }
+    for (const name of order) {
+      const list = ai.prides[name];
+      if (!Array.isArray(list)) continue;
+      keepInPlace(list, (cat) => {
+        const key = placeKey(cat);
+        return key == null || winner.get(key) === name;
+      });
+    }
+    if (Array.isArray(ai.pool)) {
+      keepInPlace(ai.pool, (cat) => {
+        const key = placeKey(cat);
+        if (key == null) return true;
+        if (player.has(key) || winner.has(key)) return false;
+        return true;
+      });
+    }
+  }
   function migrateSave(state) {
     ensure(state);
+    dedupeAiPlaces(state);
     if (state.worldSeed == null || state.worldSeed === '') state.worldSeed = (state.seed >>> 0) || 1;
     const abs = state.absDay || state.day || 1;
     if (state.cat) migrateCat(state.cat, abs, 'player');
