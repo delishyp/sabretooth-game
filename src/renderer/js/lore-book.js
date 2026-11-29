@@ -133,7 +133,7 @@
     } else {
       if (LEARNED[kind]) lines.push(LEARNED[kind]);
       const extra = (FALLBACKS.learned && FALLBACKS.learned[kind]) || [];
-      extra.forEach((line) => lines.push(line));
+      if (Array.isArray(extra)) extra.forEach((line) => { if (typeof line === 'string') lines.push(line); });
     }
     return lines;
   }
@@ -143,6 +143,19 @@
       if (body) return body;
     }
     return null;
+  }
+  function momentIdOf(factId) {
+    const raw = String(factId || '');
+    const marker = 'region_moment/';
+    const at = raw.indexOf(marker);
+    return at < 0 ? '' : raw.slice(at + marker.length);
+  }
+  function regionMomentText(id, vars) {
+    const pack = FALLBACKS.learned && FALLBACKS.learned.region_moment;
+    const moments = (pack && pack.moments) || {};
+    const known = moments[momentIdOf(id)];
+    if (known) return tokensFilled(known, vars);
+    return firstFilled(Array.isArray(pack && pack.ladder) ? pack.ladder : [], vars);
   }
   function titleFor(kind) {
     const mapped = kind && TITLES[kind];
@@ -155,6 +168,12 @@
     const rumour = stored && stored.section === 'rumour';
     const bank = rumour && copy.rumour && copy.rumour[kind];
     const title = titleFor(kind);
+    if (!rumour && kind === 'region_moment') {
+      const body = regionMomentText(id, vars);
+      if (!body) return null;
+      const howKey = stored && stored.how && stored.how.kind === 'visited' ? HOW.visited : HOW.unknown;
+      return { title: title === body ? '' : title, body, how: tokensFilled(howKey || '', vars) || '' };
+    }
     if (rumour) {
       const falseTale = !!(stored.rumour && stored.rumour.true === false && bank && bank.false_variant);
       let body = firstFilled(ladderLines(kind, true, falseTale), vars);

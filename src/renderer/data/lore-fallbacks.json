@@ -104,7 +104,26 @@
   ],
   "broke_alliance": [
    "A pride broke an alliance made at council."
-  ]
+  ],
+  "region_moment": {
+   "_rule": "Look up the moment id (e.g. split_rock.hollow/lie_down) in 'moments' first. If it isn't there, use the ladder.",
+   "moments": {
+    "split_rock.hollow/lie_down": "You found a dry hollow behind the Split Rock and lay down in it.",
+    "split_rock.hollow/move_on": "You found a dry hollow behind the Split Rock and left it be.",
+    "greywater_ford.stones/continue": "You found a line of dry stones across Greywater Ford, near the far bank.",
+    "ice_wall.marks/continue": "You found old claw marks high on the Ice Wall, left by a big cat long ago.",
+    "mere_shore.frog/pounce": "You pounced on a frog by the Mere and got a wet face for it.",
+    "mere_shore.frog/watch": "You watched a frog on the Mere shore until it slipped into the water.",
+    "tar_seeps.bird/continue": "You saw a bird stuck fast in the Tar Seeps and kept to firm ground.",
+    "bears_throat.log/continue": "You found bear fur on torn-up logs in the Bear's Throat.",
+    "ash_hills.dust/roll": "You rolled in the wolves' dust bath in the Ash Hills and came out grey.",
+    "ash_hills.dust/go_round": "You found the wolves' dust bath in the Ash Hills and went round it."
+   },
+   "ladder": [
+    "Something happened to you at {zoneName}, and you remember it.",
+    "You remember something from your travels."
+   ]
+  }
  },
  "rumour_told": {
   "aid": [
@@ -176,7 +195,8 @@
   "scout": "Scouted a border",
   "seen_by_player": "A cat you saw",
   "ruling": "A ruling you heard",
-  "bring_prey": "A promise of prey"
+  "bring_prey": "A promise of prey",
+  "region_moment": "Something you came across"
  },
  "rules": [
   "Pick the first line in the ladder whose tokens are all filled. The original template is always tried first.",

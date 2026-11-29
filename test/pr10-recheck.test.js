@@ -264,7 +264,8 @@ test('every lore entry has a real title and no leftover name tokens', () => {
   wanted.delete(unnamed);
   wanted.delete(momentId);
   for (const id of wanted) assert.ok(byId[id], 'hidden lore entry ' + id);
-  assert.ok(!byId[momentId], 'region_moment has no template, so no body was invented');
+  assert.strictEqual(byId[momentId].title, 'Something you came across');
+  assert.strictEqual(byId[momentId].body, 'Something happened to you at The Split Rock, and you remember it.');
   assert.ok(!byId[unnamed], 'a kind with no ladder stays out of the book');
   const rawId = (title, id) => {
     const text = String(title || '');
@@ -282,6 +283,40 @@ test('every lore entry has a real title and no leftover name tokens', () => {
   assert.ok(pact.body);
   assert.ok(!byId['agree-unknown']);
   assert.ok(entries.some((row) => row.title === 'A truce'));
+});
+
+test('all ten region moments show their line, and an unknown id uses the ladder', () => {
+  const fallbacks = JSON.parse(fs.readFileSync(path.join(dataDir, 'lore-fallbacks.json'), 'utf8'));
+  const tracker = JSON.parse(fs.readFileSync(path.join(dataDir, 'events/pass-4-tracker.json'), 'utf8'));
+  const pack = fallbacks.learned.region_moment;
+  const moments = Object.keys(pack.moments);
+  assert.strictEqual(moments.length, 10);
+  const knowledge = {};
+  const facts = [];
+  for (const moment of moments) {
+    const factId = 'run/region_moment/' + moment;
+    assert.strictEqual(typeof tracker.bug1_gossipPhrases['region_moment/' + moment], 'string', moment);
+    knowledge[factId] = { participantIds: ['player'], regionId: 'split_rock', learnedAbsDay: 3 };
+    facts.push({ factId, kind: 'region_moment', region: 'split_rock' });
+  }
+  const unknown = 'run/region_moment/wind_scree/continue';
+  knowledge[unknown] = { participantIds: ['player'], learnedAbsDay: 4 };
+  facts.push({ factId: unknown, kind: 'region_moment' });
+  const learned = LoreBook.book({
+    npcs: {},
+    _regionName: () => '',
+    worldMemory: { facts, knowledge }
+  }).find((section) => section.id === 'learned').entries;
+  const byId = {};
+  learned.forEach((row) => { byId[row.id] = row; });
+  for (const moment of moments) {
+    const row = byId['run/region_moment/' + moment];
+    assert.ok(row, moment);
+    assert.strictEqual(row.title, 'Something you came across');
+    assert.strictEqual(row.body, pack.moments[moment], moment);
+  }
+  assert.strictEqual(byId[unknown].title, 'Something you came across');
+  assert.strictEqual(byId[unknown].body, 'You remember something from your travels.');
 });
 
 test('hunt and travel sheets have a Back control and Esc stops at that sheet', () => {
