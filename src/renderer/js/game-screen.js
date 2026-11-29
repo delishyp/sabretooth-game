@@ -292,12 +292,19 @@
       if (Tutorial) Tutorial.ensure(s, run.tutorial === true);
       ctx.show(s.over ? 'summary' : 'game');
     }
+    function assertSavable(state) {
+      if (!Slice || !Slice.assertPlainState) return;
+      if (typeof process !== 'undefined' && process.env && process.env.NODE_ENV === 'production') return;
+      Slice.assertPlainState(state);
+    }
     async function autosave() {
+      assertSavable(s);
       const res = await ctx.api.game.save(run.runId, 'auto', s);
       if (!res || !res.ok) ctx.toast(t('toast.saveFailed')); else lastSaved = res.save;
       return res;
     }
     async function manualSave() {
+      assertSavable(s);
       const res = await ctx.api.game.save(run.runId, 'manual', s);
       ctx.toast(res && res.ok ? t('game.saved') : t('toast.saveFailed'));
     }

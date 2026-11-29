@@ -122,13 +122,13 @@
     if (!over) return 0;
     return -Math.min(RULES.contentmentStep * over, RULES.contentmentMax);
   }
-  function bumpOvercrowding(record, members, regionsHeld) {
+  function bumpOvercrowding(record, members, regionsHeld, day) {
     const row = record || { seasonsOver: 0, lastCheck: null };
     const over = members > capacity(regionsHeld);
     const seasonsOver = over ? row.seasonsOver + 1 : 0;
     return {
       seasonsOver,
-      lastCheck: row.lastCheck,
+      lastCheck: day === undefined ? row.lastCheck : day,
       penalty: contentmentPenalty(seasonsOver),
       over
     };
@@ -480,8 +480,7 @@
     }
     const members = livingMembers(state).length;
     const regions = heldCount(state);
-    const next = bumpOvercrowding(state.records.overcrowding, members, regions);
-    next.lastCheck = day;
+    const next = bumpOvercrowding(state.records.overcrowding, members, regions, day);
     const wasOver = state.records.overcrowding && state.records.overcrowding.seasonsOver > 0;
     state.records.overcrowding = next;
     if (next.over && !wasOver) return eventCard('breeding.overcrowded', 'The pride is pressed', offlineLines('overcrowded', [], varsFor(state)));
@@ -494,8 +493,8 @@
     const book = bookOf(state);
     if (book.aiDay === day) return;
     book.aiDay = day;
-    if (!book.ai) book.ai = createAiWorld(normalizeSlots(slots), rng);
-    stepAi(book.ai, ((day - 1) / RULES.daysPerSeason) % 4, rng);
+    if (!book.ai) book.ai = storeAiWorld(createAiWorld(normalizeSlots(slots)));
+    stepAi(hydrateAiWorld(book.ai), ((day - 1) / RULES.daysPerSeason) % 4);
   }
   function breedingActive(state) {
     return !!(state && state.records && (state.records.pride || state.records.matePair || (state.cat && state.cat.pregnancy)));
@@ -548,10 +547,27 @@
     };
   }
 
-  function createKin(rng) {
-    const par = {};
-    const kin = {};
-    let nid = 0;
+  function freshKin(seed) {
+    return { nextId: 0, parents: {}, rngState: (seed >>> 0) || 1, pairUps: 0 };
+  }
+  function hydrateKin(data, externalRng) {
+    if (!data || typeof data !== 'object') data = freshKin(1);
+    if (!data.parents || typeof data.parents !== 'object' || Array.isArray(data.parents)) data.parents = {};
+    if (data.rngState == null) data.rngState = 1;
+    const par = data.parents;
+    const rng = typeof externalRng === 'function' ? externalRng : function rng() {
+      let a = ((Number(data.rngState) || 0) + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      data.rngState = a;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    function add(sire, dam) {
+      data.nextId = (Number(data.nextId) || 0) + 1;
+      par[data.nextId] = [sire == null ? null : sire, dam == null ? null : dam];
+      return data.nextId;
+    }
+    const memo = {};
     function f(a, b) {
       if (a == null || b == null) return 0;
       if (a === b) {
@@ -560,16 +576,33 @@
       }
       if (a < b) { const t = a; a = b; b = t; }
       const key = a + ':' + b;
-      if (key in kin) return kin[key];
+      if (key in memo) return memo[key];
       const row = par[a] || [null, null];
       const value = row[0] == null && row[1] == null ? 0 : 0.5 * (f(row[0], b) + f(row[1], b));
-      kin[key] = value;
+      memo[key] = value;
       return value;
     }
     return {
+      data,
       rng,
-      add(sire, dam) { nid += 1; par[nid] = [sire, dam]; return nid; },
+      add,
       related(a, b) { return 2 * f(a, b); }
+    };
+  }
+  function createKin(rng) {
+    return hydrateKin(freshKin(1), rng);
+  }
+  function storeAiWorld(live) {
+    return { kin: live.kin, prides: live.prides, pool: live.pool, regs: live.regs };
+  }
+  function hydrateAiWorld(stored) {
+    if (!stored.kin) stored.kin = freshKin(1);
+    return {
+      kin: stored.kin,
+      prides: stored.prides,
+      pool: stored.pool,
+      regs: stored.regs,
+      world: hydrateKin(stored.kin)
     };
   }
   function simCat(world, sex, age, sire, dam, born, contentment) {
@@ -587,6 +620,7 @@
   }
   function simFertile(cat) { return cat.age >= 8 && cat.age <= (cat.sex === 'F' ? 44 : 48); }
   function pairUp(world, cats) {
+    if (world && world.data) world.data.pairUps = (Number(world.data.pairUps) || 0) + 1;
     const by = {};
     for (const cat of cats) by[cat.id] = cat;
     for (const cat of cats) if (cat.mate != null && !by[cat.mate]) cat.mate = null;
@@ -624,8 +658,8 @@
   const START_REGIONS = { highcrag: 4, bonefield: 3, mistwood: 3 };
   const PRIDES = ['highcrag', 'bonefield', 'mistwood'];
   function createAiWorld(slots, rng) {
-    const world = createKin(rng);
-    world.rng = rng;
+    const kin = freshKin(1);
+    const world = hydrateKin(kin, rng);
     const prides = { highcrag: [], bonefield: [], mistwood: [] };
     const pool = [];
     const sid = {};
@@ -643,7 +677,7 @@
         sid[pair[1]].mate = sid[pair[0]].id;
       }
     }
-    return { world, prides, pool, regs: Object.assign({}, START_REGIONS) };
+    return { kin, world, prides, pool, regs: Object.assign({}, START_REGIONS) };
   }
   function crossPair(box, px) {
     const { world, prides, pool } = box;
@@ -667,7 +701,8 @@
     }
   }
   function stepAi(box, season, rng) {
-    box.world.rng = rng;
+    if (typeof rng === 'function') box.world.rng = rng;
+    rng = box.world.rng;
     if (season === 0) {
       for (const pride of PRIDES) pairUp(box.world, box.prides[pride]);
       crossPair(box, RULES.crossPrideChance);
@@ -973,6 +1008,7 @@
     inheritPersonality, inheritAptitude, rollAptitude, migrateCat, ensure, migrateSave,
     genesFromNpc, normalizeSlots, prideGroundLine, cubAgeLine, noteAgeDeath, COPY,
     fill, momentLines, openToken, rawToken, lines, gaussian, roundHalfUp,
-    onDay, view, litterLostEvent, noHeirEvent, retireEvent, deathP, simulate, heldCount, livingMembers
+    onDay, view, litterLostEvent, noHeirEvent, retireEvent, deathP, simulate, heldCount, livingMembers,
+    hydrateAiWorld, storeAiWorld
   };
 });

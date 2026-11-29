@@ -203,7 +203,7 @@ test('mutation is 0.5% per locus and a seeded roll always changes one allele', (
   assert.strictEqual(never.genes.mutations.length, 0);
   let hits = 0;
   let checks = 0;
-  for (let i = 0; i < 4000; i++) {
+  for (let i = 0; i < 12000; i++) {
     const cub = Traits.breedCub(parent, parent, Math.random);
     checks += keys.length;
     hits += cub.genes.mutations.length;
@@ -242,6 +242,128 @@ test('pride, cub, and days-survived copy use Saga\'s lines', () => {
   assert.ok(screen.includes("t('summary.daysValue', { days: sum.daysSurvived })"));
   assert.ok(!screen.includes('total: sum.seasonDays'));
   assert.ok(!screen.includes("ageSeasons + ' seasons'"));
+});
+
+function plainCheck(state) {
+  Slice.assertPlainState(state);
+  const cloned = structuredClone(state);
+  const once = JSON.parse(JSON.stringify(state));
+  assert.deepStrictEqual(once, JSON.parse(JSON.stringify(cloned)));
+  assert.deepStrictEqual(once, JSON.parse(JSON.stringify(once)));
+  return once;
+}
+
+function settle(state) {
+  let cursor = { state };
+  for (let i = 0; i < 40 && cursor.state.phase !== 'day' && cursor.state.phase !== 'over'; i++) {
+    const phase = cursor.state.phase;
+    const pending = cursor.state.pending;
+    let next = E.act(cursor.state, { type: phase === 'eventResult' ? 'continue' : 'advanceBeat' });
+    if (next.error) next = E.act(cursor.state, { type: 'continue' });
+    if (next.error && pending && pending.choices && pending.choices.length) {
+      try { next = E.act(cursor.state, { type: 'choose', choiceId: pending.choices[0].id }); }
+      catch (err) { break; }
+    }
+    if (next.error) break;
+    cursor = next;
+    plainCheck(cursor.state);
+  }
+  if (cursor.state.phase !== 'day' && cursor.state.phase !== 'over') {
+    cursor.state.phase = 'day';
+    cursor.state.pending = null;
+    plainCheck(cursor.state);
+  }
+  return cursor.state;
+}
+
+function rested(state) {
+  state.needs = { health: 90, hunger: 90, thirst: 90, energy: 90 };
+  state.counters = { starving: 0, parched: 0 };
+  if (!state.records) state.records = {};
+  state.records.seasonEndShown = true;
+  const next = E.act(state, { type: 'rest' });
+  assert.ok(!next.error, next.error);
+  plainCheck(next.state);
+  return settle(next.state);
+}
+
+function aiSnap(state) {
+  const ai = state.records && state.records.breeding && state.records.breeding.ai;
+  return JSON.parse(JSON.stringify({
+    day: state.day,
+    season: state.season,
+    pairUps: ai && ai.kin && ai.kin.pairUps,
+    rngState: ai && ai.kin && ai.kin.rngState,
+    nextId: ai && ai.kin && ai.kin.nextId,
+    sizes: ai && {
+      highcrag: ai.prides.highcrag.length,
+      bonefield: ai.prides.bonefield.length,
+      mistwood: ai.prides.mistwood.length,
+      pool: ai.pool.length
+    }
+  }));
+}
+
+function yearRun(roundTrip) {
+  const state = E.newRun({ mainCat: player, seed: 11, runId: 'ai-years', deathRule: 'permadeath' });
+  state.records.pride = { id: 'pride-years', name: 'Years', territory: 'highcrag' };
+  state.records.members = [{ catId: 'c1', role: 'founder' }, { catId: 'mate1', role: 'mate' }];
+  state.records.matePair = { mateId: 'mate1' };
+  state.npcs.mate1 = { id: 'mate1', name: 'Birch', sex: 'male', stage: 'adult', lifeStage: 'adult', ageSeasons: 16, dead: false, faction: 'pride-years', met: true };
+  state.records.seasonEndShown = true;
+  quiet(state);
+  const marks = {};
+  let cursor = state;
+  for (let n = 0; n < 200 && cursor.day < 162 && cursor.phase !== 'over'; n++) {
+    const before = cursor.day;
+    cursor = rested(cursor);
+    if (cursor.day === before) break;
+    if ([22, 42, 62, 82, 102, 122, 142, 162].includes(cursor.day)) {
+      if (roundTrip) {
+        const saved = JSON.parse(JSON.stringify(cursor));
+        structuredClone(saved);
+        cursor = E.migrate(saved);
+        Slice.assertPlainState(cursor);
+      }
+      marks[cursor.day] = aiSnap(cursor);
+    }
+  }
+  return { cursor, marks };
+}
+
+test('the AI world stays plain data across two years of Slice.act and save/load', () => {
+  const straight = yearRun(false);
+  const saved = yearRun(true);
+  assert.ok(straight.cursor.day >= 162, 'straight run stopped at day ' + straight.cursor.day);
+  assert.ok(saved.cursor.day >= 162, 'round-trip run stopped at day ' + saved.cursor.day);
+  assert.deepStrictEqual(saved.marks, straight.marks);
+  assert.ok(straight.marks[82].pairUps >= 1, 'pairUp did not run by the second spring');
+  assert.ok(straight.marks[162].pairUps >= 2);
+  assert.ok(straight.marks[82].sizes.highcrag >= 1);
+  const kin = straight.cursor.records.breeding.ai.kin;
+  assert.strictEqual(typeof kin.rngState, 'number');
+  assert.ok(!straight.cursor.records.breeding.ai.world);
+});
+
+test('assertPlainState names a planted function, and the other forbidden values', () => {
+  const planted = { records: { breeding: { ai: { kin: { parents: { 4: [1, 2] } } } } } };
+  planted.records.breeding.ai.kin.note = function related() {};
+  assert.throws(() => Slice.assertPlainState(planted), /function at state\.records\.breeding\.ai\.kin\.note/);
+  assert.throws(() => Slice.assertPlainState({ bag: new Map() }), /Map at state\.bag/);
+  assert.throws(() => Slice.assertPlainState({ bag: new Set() }), /Set at state\.bag/);
+  assert.throws(() => Slice.assertPlainState({ rows: [1, undefined] }), /undefined in array at state\.rows\[1\]/);
+  const loop = { name: 'loop' };
+  loop.self = loop;
+  assert.throws(() => Slice.assertPlainState(loop), /cycle at state\.self/);
+  class Kin {}
+  assert.throws(() => Slice.assertPlainState({ kin: new Kin() }), /class instance at state\.kin/);
+  assert.doesNotThrow(() => Slice.assertPlainState({ ok: true, list: [1, null], child: { n: 2 } }));
+});
+
+test('bumpOvercrowding records the day it checked', () => {
+  const row = Breeding.bumpOvercrowding({ seasonsOver: 0, lastCheck: null }, 9, 2, 21);
+  assert.strictEqual(row.lastCheck, 21);
+  assert.strictEqual(row.seasonsOver, 1);
 });
 
 test('old age is noted for an elder and ignored for a younger cat', () => {

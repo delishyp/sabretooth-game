@@ -1995,7 +1995,41 @@
       const fallback = variants.find((row) => row && !row.when);
       return fill((fallback && fallback.text) || '', { catName: (npc && npc.name) || '' });
     }
-    return { W, needState, newRun, available, huntChance, huntReportText, huntBeats, act, summary, migrate, eventById, sceneBeats, beatContext, shouldHoldResult, applyIntent, fill, rules: R, arrivalText, pass2: Pass2, talkView: (st) => C.view(st), encounterView: (st) => Enc.view(st), personalBand: (st, id) => WM.personalBand((st.npcs[id] && st.npcs[id].affinity) || 0), world: WM, encounter: Enc, beats: Beats, lone: Lone, lonerGreetText, quests: Q, bondLabel: (stage) => Pair.enabled ? Pair.bondLabel(stage) : stage, sandboxShouldHold };
+    return { W, needState, newRun, available, huntChance, huntReportText, huntBeats, act, summary, migrate, eventById, sceneBeats, beatContext, shouldHoldResult, applyIntent, fill, rules: R, arrivalText, pass2: Pass2, talkView: (st) => C.view(st), encounterView: (st) => Enc.view(st), personalBand: (st, id) => WM.personalBand((st.npcs[id] && st.npcs[id].affinity) || 0), world: WM, encounter: Enc, beats: Beats, lone: Lone, lonerGreetText, quests: Q, bondLabel: (stage) => Pair.enabled ? Pair.bondLabel(stage) : stage, sandboxShouldHold, assertPlainState };
   }
-  return { create, fill, setRegisteredPortraits: rememberPortraits };
+  function assertPlainState(state) {
+    const stack = new Set();
+    function fail(path, why) {
+      const err = new Error('assertPlainState: ' + why + ' at ' + path);
+      err.path = path;
+      throw err;
+    }
+    function walk(value, path) {
+      if (value === null) return;
+      const kind = typeof value;
+      if (kind === 'function') fail(path, 'function');
+      if (kind === 'undefined') return;
+      if (kind !== 'object') return;
+      if (stack.has(value)) fail(path, 'cycle');
+      if (value instanceof Map) fail(path, 'Map');
+      if (value instanceof Set) fail(path, 'Set');
+      if (Array.isArray(value)) {
+        stack.add(value);
+        for (let i = 0; i < value.length; i++) {
+          if (!Object.prototype.hasOwnProperty.call(value, i) || value[i] === undefined) fail(path + '[' + i + ']', 'undefined in array');
+          walk(value[i], path + '[' + i + ']');
+        }
+        stack.delete(value);
+        return;
+      }
+      const proto = Object.getPrototypeOf(value);
+      if (proto !== Object.prototype && proto !== null) fail(path, 'class instance');
+      stack.add(value);
+      for (const key of Object.keys(value)) walk(value[key], path + '.' + key);
+      stack.delete(value);
+    }
+    walk(state, 'state');
+    return state;
+  }
+  return { create, fill, setRegisteredPortraits: rememberPortraits, assertPlainState };
 });
