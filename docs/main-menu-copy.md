@@ -417,7 +417,7 @@ Decisions:
     "creator.rareTag": "Rare",
     "creator.markings.none": "None",
     "creator.markings.spotted": "Spotted",
-    "creator.markings.faintstripe": "Faint Stripe",
+    "creator.markings.faintstripe": "Tiger",
     "creator.markings.rosette": "Rosettes",
     "creator.markings.barred": "Barred",
     "creator.row.undercoat": "Undercoat",
@@ -493,7 +493,7 @@ Decisions:
     "creator.preview.alt": "Portrait of {catName}, a {sex} sabrecat with a {coat} coat, {markings}, and {eyes} eyes.",
     "creator.preview.markings.none": "no markings",
     "creator.preview.markings.spotted": "spotted markings",
-    "creator.preview.markings.faintstripe": "faint stripes"
+    "creator.preview.markings.faintstripe": "tiger markings"
   }
 }
 ```

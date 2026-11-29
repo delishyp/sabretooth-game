@@ -194,7 +194,7 @@
         tip: await tigerBytes(opts, 'layers/' + sex + '/stripes_tiger45_tip.png')
       };
       if (tigerCfg.detail[coat]) files.detailS = await layer('pale_detail_s.f32');
-      rgba = Tiger.renderCoat(coat, tigerCfg, tigerStripes[coat], files);
+      rgba = await Tiger.renderCoat(coat, tigerCfg, tigerStripes[coat], files);
       tigerMemo.set(key, rgba);
     }
     const canvas = opts.canvas;

@@ -64,7 +64,7 @@
   }
 
   /** Decode a non-interlaced PNG to {width, height, channels, bitDepth, samples}. samples is Uint8Array or Uint16Array. */
-  function decodePng(bytes) {
+  async function decodePng(bytes, opts) {
     const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     const sig = [137, 80, 78, 71, 13, 10, 26, 10];
     for (let i = 0; i < 8; i++) if (buf[i] !== sig[i]) throw new Error('not a png');
@@ -94,7 +94,7 @@
     const comp = new Uint8Array(total);
     let off = 0;
     for (const part of idat) { comp.set(part, off); off += part.length; }
-    const inflated = inflate(comp);
+    const inflated = await inflate(comp, opts && opts.inflate);
     const bpp = channels * (bitDepth / 8);
     const stride = width * bpp;
     const samples = bitDepth === 16 ? new Uint16Array(width * height * channels) : new Uint8Array(width * height * channels);
@@ -127,12 +127,15 @@
     return { width, height, channels, bitDepth, samples };
   }
 
-  function inflate(bytes) {
-    if (typeof DecompressionStream === 'function') {
-      // sync path is required; DecompressionStream is async. Use zlib in node, inflateSync fallback below.
+  async function inflate(bytes, force) {
+    // Node tests keep zlib so the 16-bit samples stay the ones already matched to tiger45/out.
+    // The Electron renderer has no zlib; Chromium's DecompressionStream('deflate') is the same zlib wrapper PNG uses.
+    if (force !== 'stream' && typeof require === 'function') {
+      try { return require('zlib').inflateSync(bytes); } catch (e) { /* renderer, or zlib missing */ }
     }
-    if (typeof require === 'function') {
-      try { return require('zlib').inflateSync(bytes); } catch (e) { /* browser bundle */ }
+    if (typeof DecompressionStream === 'function') {
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
     }
     throw new Error('png inflate needs zlib');
   }
@@ -284,9 +287,14 @@
    * each value is PNG bytes. stripe settings for one coat. coat name.
    * Returns Uint8Array RGBA length W*H*4.
    */
-  function renderCoat(coat, cfg, stripe, files) {
-    const body = mask01(decodePng(files.body));
-    const shade = rgba01(decodePng(files.shading));
+  async function renderCoat(coat, cfg, stripe, files) {
+    const decoded = {};
+    for (const key of ['body', 'shading', 'toe', 'mouthAa', 'mouth', 'nose', 'claws', 'sabers', 'lineart', 'eyes', 'stripe', 'tip']) {
+      if (!files[key]) continue;
+      decoded[key] = await decodePng(files[key], files.inflate ? { inflate: files.inflate } : undefined);
+    }
+    const body = mask01(decoded.body);
+    const shade = rgba01(decoded.shading);
     const S0 = new Float64Array(N * 3);
     const sa = shade.a;
     for (let i = 0; i < N; i++) {
@@ -294,7 +302,7 @@
       S0[i * 3 + 1] = shade.rgb[i * 3 + 1] * 2;
       S0[i * 3 + 2] = shade.rgb[i * 3 + 2] * 2;
     }
-    const toe = gray01(decodePng(files.toe));
+    const toe = gray01(decoded.toe);
     const fillHex = hx(cfg.coats[coat]);
     const c = new Float64Array(N * 3);
     for (let i = 0; i < N; i++) {
@@ -308,8 +316,8 @@
       }
       c[i * 3] = r; c[i * 3 + 1] = g; c[i * 3 + 2] = b;
     }
-    const stripePng = rgba01(decodePng(files.stripe));
-    const tipPng = files.tip ? rgba01(decodePng(files.tip)) : null;
+    const stripePng = rgba01(decoded.stripe);
+    const tipPng = decoded.tip ? rgba01(decoded.tip) : null;
     const col = hx(stripe.colour);
     const tipCol = stripe.tip_colour ? hx(stripe.tip_colour) : null;
     const strength = stripe.strength;
@@ -334,7 +342,7 @@
       aStripe[i] = av;
     }
     if (stripe.ink_clear) {
-      const line = rgba01(decodePng(files.lineart));
+      const line = rgba01(decoded.lineart);
       const ic = stripe.ink_clear;
       const dist = distanceToInk(line.a, ic.px1);
       const tipA = tipPng ? tipPng.a : null;
@@ -432,7 +440,7 @@
       }
     }
     if (files.mouthAa) {
-      const aa = rgba01(decodePng(files.mouthAa));
+      const aa = rgba01(decoded.mouthAa);
       for (let i = 0; i < N; i++) if (aa.a[i] > 0 && body[i]) {
         c[i * 3] *= aa.rgb[i * 3];
         c[i * 3 + 1] *= aa.rgb[i * 3 + 1];
@@ -448,8 +456,8 @@
       rgb[i * 3 + 2] = c[i * 3 + 2];
       alpha[i] = 1;
     }
-    function over(layer) {
-      const img = rgba01(decodePng(layer));
+    function over(decodedLayer) {
+      const img = rgba01(decodedLayer);
       for (let i = 0; i < N; i++) {
         const a = img.a[i];
         if (a <= 0) continue;
@@ -462,12 +470,12 @@
         alpha[i] = oa;
       }
     }
-    over(files.mouth);
-    over(files.nose);
-    over(files.claws);
-    over(files.sabers);
-    over(files.lineart);
-    over(files.eyes);
+    over(decoded.mouth);
+    over(decoded.nose);
+    over(decoded.claws);
+    over(decoded.sabers);
+    over(decoded.lineart);
+    over(decoded.eyes);
     const out = new Uint8Array(N * 4);
     for (let i = 0; i < N; i++) {
       let r = rgb[i * 3]; let g = rgb[i * 3 + 1]; let b = rgb[i * 3 + 2]; let al = alpha[i];
@@ -489,15 +497,18 @@
     return p[0];
   }
 
-  /** Game genes → painted coat name, or null when this is not a tiger coat. */
+  // Rendering only. The saved allele stays faintstripe (§17a.2 / §17c.2). Add barred, spotted, or rosette here later.
+  const PAINTED_MARKINGS = ['faintstripe'];
+
+  /** Game genes → painted coat name, or null when this marking still uses the old stack. */
   function tigerCoatName(genes) {
     const L = (genes && genes.loci) || {};
     const marking = phen(L.marking || ['plain', 'plain'], ['spotted', 'rosette', 'barred', 'faintstripe', 'plain']);
-    if (marking !== 'tiger') return null;
+    if (!PAINTED_MARKINGS.includes(marking)) return null;
     const pair = L.coat || ['tawny', 'tawny'];
     const coatP = pair.includes('melan') && pair.includes('leuc') ? 'ash' : phen(pair, ['tawny', 'russet', 'sandy', 'greydun', 'melan', 'leuc']);
     return COAT_OF[coatP] || null;
   }
 
-  return { W, H, decodePng, mergeCoat, renderCoat, tigerCoatName, hx, DEFAULTS, COAT_OF, gaussianBlur };
+  return { W, H, decodePng, mergeCoat, renderCoat, tigerCoatName, PAINTED_MARKINGS, hx, DEFAULTS, COAT_OF, gaussianBlur };
 });

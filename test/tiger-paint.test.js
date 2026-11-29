@@ -15,7 +15,7 @@ const ALLELE = { tan: 'tawny', sandy: 'sandy', brown: 'russet', gray: 'greydun',
 
 function genes(coat) {
   const allele = ALLELE[coat];
-  return { v: 2, loci: { coat: [allele, allele], marking: ['tiger', 'tiger'] } };
+  return { v: 2, loci: { coat: [allele, allele], marking: ['faintstripe', 'faintstripe'] } };
 }
 function readArt(rel) {
   return fs.readFileSync(path.join(art, rel));
@@ -35,8 +35,8 @@ function fakeCanvas() {
   };
   return canvas;
 }
-function maxDiff(actual, file) {
-  const decoded = Tiger.decodePng(fs.readFileSync(file));
+async function maxDiff(actual, file) {
+  const decoded = await Tiger.decodePng(fs.readFileSync(file));
   const ref = decoded.samples;
   assert.strictEqual(ref.length, actual.length, file);
   let max = 0;
@@ -63,12 +63,38 @@ test('the live compositor matches tiger45/out at max diff 0 for all 12 coats', a
         canvas: again, sex, lifeStage: 'adult', readFile: readArt, loadImage() { throw new Error('old stack'); }
       });
       assert.deepStrictEqual(Buffer.from(again.pixels), Buffer.from(first.pixels));
-      const diff = maxDiff(first.pixels, path.join(refOut, sex + '-' + coat + '-tiger45.png'));
+      const diff = await maxDiff(first.pixels, path.join(refOut, sex + '-' + coat + '-tiger45.png'));
       diffs[sex + '-' + coat] = diff;
       assert.strictEqual(diff, 0, sex + ' ' + coat + ' max diff ' + diff);
     }
   }
   console.log('tiger45 full-size max diff ' + JSON.stringify(diffs));
+});
+
+test('the browser inflate path matches tiger45/out for a 16-bit coat', async () => {
+  const sex = 'male';
+  const coat = 'black';
+  const canvas = fakeCanvas();
+  const TigerFiles = {
+    body: readArt('stack/' + sex + '/layers/masks/body.png'),
+    shading: readArt('stack/' + sex + '/layers/shading.png'),
+    toe: readArt('stack/' + sex + '/layers/toe_weight.png'),
+    mouthAa: readArt('stack/' + sex + '/layers/mouth_aa.png'),
+    mouth: readArt('stack/' + sex + '/layers/mouth.png'),
+    nose: readArt('stack/' + sex + '/layers/nose.png'),
+    claws: readArt('stack/' + sex + '/layers/claws.png'),
+    sabers: readArt('stack/' + sex + '/layers/sabers_teeth.png'),
+    lineart: readArt('stack/' + sex + '/layers/lineart.png'),
+    eyes: readArt('stack/' + sex + '/layers/eyes.png'),
+    stripe: readArt('layers/' + sex + '/stripes_tiger45.png'),
+    tip: readArt('layers/' + sex + '/stripes_tiger45_tip.png'),
+    inflate: 'stream'
+  };
+  const cfg = Tiger.mergeCoat(JSON.parse(readArt('stack/coat_settings.json')));
+  const stripe = JSON.parse(readArt('stripe_settings.json')).coats[coat];
+  const out = await Tiger.renderCoat(coat, cfg, stripe, TigerFiles);
+  assert.strictEqual(await maxDiff(out, path.join(refOut, sex + '-' + coat + '-tiger45.png')), 0);
+  assert.strictEqual(canvas.width, 0);
 });
 
 test('a non-tiger coat recipe matches bc78a21', () => {
@@ -78,7 +104,7 @@ test('a non-tiger coat recipe matches bc78a21', () => {
   fn(module, module.exports, require);
   const old = module.exports;
   const coats = ['tawny', 'sandy', 'russet', 'greydun', 'melan', 'leuc'];
-  const marks = ['plain', 'spotted', 'faintstripe', 'barred', 'rosette'];
+  const marks = ['plain', 'spotted', 'barred', 'rosette'];
   for (const coat of coats) {
     for (const mark of marks) {
       const genes = { v: 1, loci: { coat: coat === 'ash' ? ['melan', 'leuc'] : [coat, coat], marking: [mark, mark], dorsal: ['Ds', 'ds'] } };
