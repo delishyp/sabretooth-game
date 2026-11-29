@@ -304,8 +304,17 @@ function aiSnap(state) {
   }));
 }
 
-function yearRun(roundTrip) {
-  const state = E.newRun({ mainCat: player, seed: 11, runId: 'ai-years', deathRule: 'permadeath' });
+function matePrint(state) {
+  const ai = state.records.breeding.ai;
+  const pairs = [];
+  for (const name of ['highcrag', 'bonefield', 'mistwood']) {
+    for (const cat of ai.prides[name]) if (cat.mate != null) pairs.push(name + ':' + cat.id + '>' + cat.mate);
+  }
+  return pairs.sort().join('|');
+}
+
+function yearRun(roundTrip, seed, endDay) {
+  const state = E.newRun({ mainCat: player, seed: seed == null ? 11 : seed, worldSeed: seed == null ? 11 : seed, runId: 'ai-years', deathRule: 'permadeath' });
   state.records.pride = { id: 'pride-years', name: 'Years', territory: 'highcrag' };
   state.records.members = [{ catId: 'c1', role: 'founder' }, { catId: 'mate1', role: 'mate' }];
   state.records.matePair = { mateId: 'mate1' };
@@ -314,11 +323,12 @@ function yearRun(roundTrip) {
   quiet(state);
   const marks = {};
   let cursor = state;
-  for (let n = 0; n < 200 && cursor.day < 162 && cursor.phase !== 'over'; n++) {
+  const stop = endDay || 162;
+  for (let n = 0; n < 400 && cursor.day < stop && cursor.phase !== 'over'; n++) {
     const before = cursor.day;
     cursor = rested(cursor);
     if (cursor.day === before) break;
-    if ([22, 42, 62, 82, 102, 122, 142, 162].includes(cursor.day)) {
+    if ((cursor.day - 2) % 20 === 0) {
       if (roundTrip) {
         const saved = JSON.parse(JSON.stringify(cursor));
         structuredClone(saved);
@@ -343,6 +353,74 @@ test('the AI world stays plain data across two years of Slice.act and save/load'
   const kin = straight.cursor.records.breeding.ai.kin;
   assert.strictEqual(typeof kin.rngState, 'number');
   assert.ok(!straight.cursor.records.breeding.ai.world);
+  assert.strictEqual(straight.cursor.worldSeed, 11);
+  assert.strictEqual(kin.rngFromWorldSeed, true);
+});
+
+test('four world seeds pair differently by day 242, and each matches its save/load run', () => {
+  const prints = [];
+  for (const seed of [3, 9, 21, 44]) {
+    const straight = yearRun(false, seed, 242);
+    const saved = yearRun(true, seed, 242);
+    assert.ok(straight.cursor.day >= 242, 'seed ' + seed + ' stopped at ' + straight.cursor.day);
+    assert.deepStrictEqual(saved.marks, straight.marks);
+    Slice.assertPlainState(straight.cursor);
+    Slice.assertPlainState(saved.cursor);
+    const print = matePrint(straight.cursor);
+    assert.ok(print.length > 0, 'seed ' + seed + ' never paired');
+    prints.push(print);
+  }
+  assert.strictEqual(new Set(prints).size, 4);
+});
+
+test('cub lineage is generation 1 for founders and max(parents) + 1, with sireId and damId', () => {
+  const state = E.newRun({ mainCat: player, seed: 5, worldSeed: 5, runId: 'line', deathRule: 'permadeath' });
+  state.records.pride = { id: 'pride-line', name: 'Line' };
+  state.records.matePair = { mateId: 'mate1' };
+  state.npcs.mate1 = { id: 'mate1', catId: 'mate1', name: 'Birch', sex: 'male', stage: 'adult', lifeStage: 'adult', ageSeasons: 16, generation: 1, dead: false, faction: 'pride-line', genes: { v: 2, loci: { coat: ['tawny', 'tawny'] }, personality: {} } };
+  state.cat.generation = 1;
+  state.cat.genes = { v: 2, loci: { coat: ['melan', 'melan'] }, personality: {} };
+  state.cat.pregnancy = { conceivedAbsDay: 1, dueAbsDay: state.day, sireId: 'mate1', litterSize: 1, litterWord: 'a cub' };
+  state.records.breeding = { shown: {}, agedDay: 0, year: -1 };
+  const born = Breeding.onDay(state, { slots: [] });
+  assert.ok(born && born.eventId === 'breeding.litter_born');
+  const cub = Object.values(state.npcs).find((npc) => npc && npc.litterId);
+  assert.strictEqual(state.cat.generation, 1);
+  assert.strictEqual(state.npcs.mate1.generation, 1);
+  assert.strictEqual(cub.generation, 2);
+  assert.strictEqual(cub.genes.sireId, 'mate1');
+  assert.strictEqual(cub.genes.damId, 'c1');
+  cub.ageSeasons = 16;
+  cub.lifeStage = 'adult';
+  cub.sex = 'female';
+  state.cat.pregnancy = null;
+  state.records.matePair = { mateId: cub.id };
+  state.npcs[cub.id].pregnancy = { conceivedAbsDay: 2, dueAbsDay: state.day, sireId: 'c1', litterSize: 1, litterWord: 'a cub' };
+  state.records.breeding.year = 0;
+  state.records.breeding.shown = {};
+  const next = Breeding.onDay(state, { slots: [] });
+  assert.ok(next && next.eventId === 'breeding.litter_born');
+  const grand = Object.values(state.npcs).find((npc) => npc && npc.litterId && npc.id !== cub.id);
+  assert.strictEqual(grand.generation, 3);
+  assert.strictEqual(grand.genes.damId, cub.id);
+  assert.strictEqual(grand.genes.sireId, 'c1');
+  Slice.assertPlainState(state);
+
+  const old = {
+    seed: 8, day: 40, map: { claims: {}, discovered: [], visited: [], blockedEdges: {} }, region: 'split_rock',
+    cat: { catId: 'c1', name: 'Raven', sex: 'female', ageSeasons: 12 },
+    npcs: { cub1: { id: 'cub1', litterId: 'litter-1', parents: { sireId: 'c1', damId: 'mate1' }, genes: { v: 2, loci: {} } } },
+    records: { breeding: { ai: { kin: { nextId: 4, parents: {}, rngState: 1, pairUps: 1 }, prides: {}, pool: [], regs: {} } } }
+  };
+  const loaded = Breeding.migrateSave(JSON.parse(JSON.stringify(old)));
+  assert.strictEqual(loaded.worldSeed, 8);
+  assert.strictEqual(loaded.cat.generation, 1);
+  assert.strictEqual(loaded.npcs.cub1.generation, 2);
+  assert.strictEqual(loaded.npcs.cub1.genes.sireId, 'c1');
+  assert.strictEqual(loaded.npcs.cub1.genes.damId, 'mate1');
+  assert.strictEqual(loaded.records.breeding.ai.kin.rngFromWorldSeed, true);
+  assert.notStrictEqual(loaded.records.breeding.ai.kin.rngState, 1);
+  Slice.assertPlainState(loaded);
 });
 
 test('assertPlainState names a planted function, and the other forbidden values', () => {

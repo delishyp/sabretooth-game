@@ -227,10 +227,54 @@
     if (typeof cat.frail !== 'boolean') cat.frail = false;
     if (cat.litterId === undefined) cat.litterId = null;
     if (cat.pregnancy === undefined) cat.pregnancy = null;
-    if (cat.generation == null) cat.generation = 1;
     if (!Array.isArray(cat.history)) cat.history = [];
     genesFromNpc(cat);
     return cat;
+  }
+  function parentGeneration(cat) {
+    const n = Number(cat && cat.generation);
+    return Number.isFinite(n) && n >= 1 ? n : 1;
+  }
+  function cubGeneration(sire, dam) {
+    return Math.max(parentGeneration(sire), parentGeneration(dam)) + 1;
+  }
+  function stampFounder(cat) {
+    if (!cat || cat.litterId) return;
+    if (cat.generation == null || cat.generation < 1) cat.generation = 1;
+  }
+  function writeLineage(cub, sireId, damId, sire, dam) {
+    if (!cub.genes || typeof cub.genes !== 'object') cub.genes = { v: 2, loci: {} };
+    cub.genes.sireId = sireId == null ? null : sireId;
+    cub.genes.damId = damId == null ? null : damId;
+    cub.parents = { sireId: cub.genes.sireId, damId: cub.genes.damId };
+    cub.generation = cubGeneration(sire, dam);
+    return cub;
+  }
+  function backfillLineage(state) {
+    const cats = [];
+    if (state.cat) cats.push(state.cat);
+    for (const npc of Object.values(state.npcs || {})) if (npc) cats.push(npc);
+    const byId = {};
+    for (const cat of cats) {
+      const id = cat.catId || cat.id;
+      if (id) byId[id] = cat;
+      stampFounder(cat);
+      if (!cat.genes || typeof cat.genes !== 'object') cat.genes = { v: 2, loci: {} };
+    }
+    for (const cat of cats) {
+      const genes = cat.genes;
+      const from = cat.parents || {};
+      const born = !!(cat.litterId || genes.sireId || genes.damId || from.sireId || from.damId);
+      if (!born) {
+        cat.generation = parentGeneration(cat);
+        continue;
+      }
+      if (genes.sireId === undefined) genes.sireId = from.sireId == null ? null : from.sireId;
+      if (genes.damId === undefined) genes.damId = from.damId == null ? null : from.damId;
+      const sire = genes.sireId ? byId[genes.sireId] : null;
+      const dam = genes.damId ? byId[genes.damId] : null;
+      cat.generation = (sire || dam) ? cubGeneration(sire, dam) : Math.max(2, parentGeneration(cat));
+    }
   }
   function ensure(state) {
     if (!state || typeof state !== 'object') return state;
@@ -240,13 +284,31 @@
     if (state.cat && !state.cat.lifeStage) state.cat.lifeStage = 'adult';
     return state;
   }
+  function worldSeedOf(state) {
+    if (!state) return 1;
+    if (state.worldSeed != null && state.worldSeed !== '') return state.worldSeed >>> 0;
+    return (state.seed >>> 0) || 1;
+  }
+  function aiRngSeed(worldSeed, day) {
+    const n = hashSeed(String(worldSeed >>> 0) + ':' + String(day || 1));
+    return n || 1;
+  }
   function migrateSave(state) {
     ensure(state);
+    if (state.worldSeed == null || state.worldSeed === '') state.worldSeed = (state.seed >>> 0) || 1;
     const abs = state.absDay || state.day || 1;
     if (state.cat) migrateCat(state.cat, abs, 'player');
     for (const npc of Object.values(state.npcs || {})) migrateCat(npc, abs, 'premade');
+    backfillLineage(state);
     if (!state.records.pregnancies) state.records.pregnancies = [];
     if (!state.records.litters) state.records.litters = [];
+    const book = state.records.breeding;
+    if (book && book.ai && book.ai.kin && !book.ai.kin.rngFromWorldSeed) {
+      const seed = worldSeedOf(state);
+      book.ai.kin.worldSeed = seed;
+      book.ai.kin.rngState = aiRngSeed(seed, state.day || 1);
+      book.ai.kin.rngFromWorldSeed = true;
+    }
     return state;
   }
   function fill(text, vars) {
@@ -439,11 +501,15 @@
       const sex = rng() < 0.5 ? 'female' : 'male';
       const names = sex === 'female' ? femaleNames : maleNames;
       const id = litterId + '-' + i;
+      stampFounder(sire);
+      stampFounder(dam);
       const bred = sire && CatTraits && CatTraits.breedCub ? CatTraits.breedCub(sire, dam, rng) : null;
+      const sireId = preg.sireId || (sire && (sire.catId || sire.id)) || null;
+      const damId = dam.catId || dam.id || null;
       const cub = {
         id, name: names[i % names.length], sex, stage: 'cub', lifeStage: 'cub', ageSeasons: 0,
         birthAbsDay: state.day, faction: prideIdOf(state), met: true, dead: false,
-        litterId, parents: { damId: dam.catId || dam.id, sireId: preg.sireId },
+        litterId,
         genes: bred ? bred.genes : { v: 2, loci: {}, personality: inheritPersonality(
           (dam.genes && dam.genes.personality) || {},
           (sire && sire.genes && sire.genes.personality) || {},
@@ -454,6 +520,7 @@
         aptitude: rollAptitude(id, 'other'),
         aptitudeTaught: emptyTaught()
       };
+      writeLineage(cub, sireId, damId, sire, dam);
       state.npcs[id] = cub;
       cubs.push(cub);
     }
@@ -487,13 +554,19 @@
     if (!next.over && wasOver) return eventCard('breeding.eased', 'The press eases', offlineLines('overcrowding_eased', [], varsFor(state)));
     return null;
   }
-  function tickAi(state, slots, rng) {
+  function tickAi(state, slots) {
     const day = state.day || 1;
     if (day <= 1 || (day - 1) % RULES.daysPerSeason !== 0) return;
     const book = bookOf(state);
     if (book.aiDay === day) return;
     book.aiDay = day;
-    if (!book.ai) book.ai = storeAiWorld(createAiWorld(normalizeSlots(slots)));
+    const worldSeed = worldSeedOf(state);
+    const seeded = aiRngSeed(worldSeed, day);
+    if (!book.ai) book.ai = storeAiWorld(createAiWorld(normalizeSlots(slots), null, seeded));
+    const kin = book.ai.kin;
+    kin.worldSeed = worldSeed >>> 0;
+    kin.rngFromWorldSeed = true;
+    kin.rngState = seeded;
     stepAi(hydrateAiWorld(book.ai), ((day - 1) / RULES.daysPerSeason) % 4);
   }
   function breedingActive(state) {
@@ -657,8 +730,8 @@
   const START_MATES = [['hc01', 'hc03'], ['hc02', 'hc06'], ['bf01', 'bf04'], ['mw02', 'mw04']];
   const START_REGIONS = { highcrag: 4, bonefield: 3, mistwood: 3 };
   const PRIDES = ['highcrag', 'bonefield', 'mistwood'];
-  function createAiWorld(slots, rng) {
-    const kin = freshKin(1);
+  function createAiWorld(slots, rng, seed) {
+    const kin = freshKin(seed == null ? 1 : seed);
     const world = hydrateKin(kin, rng);
     const prides = { highcrag: [], bonefield: [], mistwood: [] };
     const pool = [];

@@ -173,18 +173,19 @@
         for (let i = 0; i < 200 && p.length; i++) { const n = Rng.pick(rng, p); if (!used.has(n.toLowerCase())) { name = n; break; } }
         name = name || `Cat-${sl.slot}`; used.add(name.toLowerCase());
         const look = looks ? { sex: sl.sex, coat: Rng.pick(rng, looks.coats), markings: Rng.pick(rng, looks.markings), eyes: Rng.pick(rng, looks.eyes) } : { sex: sl.sex };
-        out[sl.slot] = { id: sl.slot, name, sex: sl.sex, stage: sl.stage, faction: sl.faction, ageSeasons: Number.isInteger(sl.ageSeasons) ? sl.ageSeasons : null, homeZones: sl.homeZones || [], look, affinity: M.affinityStart, met: false, improvedDay: null, portraitId: null };
+        out[sl.slot] = { id: sl.slot, name, sex: sl.sex, stage: sl.stage, faction: sl.faction, generation: 1, ageSeasons: Number.isInteger(sl.ageSeasons) ? sl.ageSeasons : null, homeZones: sl.homeZones || [], look, affinity: M.affinityStart, met: false, improvedDay: null, portraitId: null };
       }
       return out;
     }
-    function newRun({ mainCat, seed = Rng.newSeed(), runId = null, level = 'standard', deathRule = 'permadeath' }) {
+    function newRun({ mainCat, seed = Rng.newSeed(), worldSeed = null, runId = null, level = 'standard', deathRule = 'permadeath' }) {
       const st = R.start;
+      const runSeed = seed >>> 0;
       const s = {
         saveVersion: R.saveVersion, dataVersion: W.dataVersion, eventsVersion: (events && events.contentVersion) || 0,
-        runId, seed: seed >>> 0, year: st.year, season: st.season, day: 1, phase: 'day',
+        runId, seed: runSeed, worldSeed: (worldSeed == null ? runSeed : worldSeed) >>> 0, year: st.year, season: st.season, day: 1, phase: 'day',
         level: Difficulty ? Difficulty.levelOf(level) : 'standard',
         deathRule: deathRule === 'heir' || deathRule === 'sandbox' ? deathRule : 'permadeath',
-        cat: { catId: mainCat.catId, name: mainCat.name, sex: mainCat.sex, lifeStage: mainCat.lifeStage, genes: mainCat.genes, scars: mainCat.scars || [], portraitId: keptPortraitId(mainCat.portraitId), traits: mainCat.traits || [], bloodline: mainCat.bloodline || {}, appearanceText: mainCat.appearanceText || '', appearanceTags: mainCat.appearanceTags || [], birthPride: mainCat.birthPride || null },
+        cat: { catId: mainCat.catId, name: mainCat.name, sex: mainCat.sex, lifeStage: mainCat.lifeStage, generation: 1, genes: mainCat.genes, scars: mainCat.scars || [], portraitId: keptPortraitId(mainCat.portraitId), traits: mainCat.traits || [], bloodline: mainCat.bloodline || {}, appearanceText: mainCat.appearanceText || '', appearanceTags: mainCat.appearanceTags || [], birthPride: mainCat.birthPride || null },
         needs: { health: st.health, hunger: st.needs, thirst: st.needs, energy: st.needs },
         injuries: [], counters: { starving: 0, parched: 0 },
         region: st.region, travel: null, forced: null,
