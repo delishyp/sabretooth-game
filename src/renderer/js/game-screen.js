@@ -1189,6 +1189,9 @@
       const foot = el('footer', 'card-shell-foot');
       const title = card.querySelector('.event-title, h2');
       if (title) head.append(title);
+      for (const node of [...card.querySelectorAll('.event-cast, .dialogue-heads')]) {
+        if (!head.contains(node)) head.append(node);
+      }
       for (const btn of [...card.querySelectorAll('button')].filter(isShellMain)) foot.append(btn);
       const util = card.querySelector('.talk-utility');
       if (util) foot.append(util);
@@ -1760,6 +1763,7 @@
       measureShellTop();
       shellCards();
       if (typeof window !== 'undefined' && window.__placeHudClear) window.__placeHudClear();
+      placeEncounterPanel();
       const spot = document.querySelector('.is-spotlight');
       keepOnePrimary(spot && spot.tagName === 'BUTTON' ? spot : null);
       markMode();
@@ -1909,6 +1913,35 @@
       if (host) host.append(card);
       if (reportUp) card.dataset.aboveReport = '1';
     }
+    function placeEncounterPanel() {
+      const event = document.getElementById('game-event');
+      if (!event || !event.style) return;
+      const style = event.style;
+      const clearTop = () => {
+        if (typeof style.removeProperty === 'function') style.removeProperty('top');
+        else style.top = '';
+      };
+      const boxOf = (node) => (node && typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null);
+      if (event.hidden || !event.querySelector('.encounter-card') || event.querySelector('.card-shell') || typeof event.getBoundingClientRect !== 'function') {
+        clearTop();
+        return;
+      }
+      clearTop();
+      const cssTop = event.getBoundingClientRect().top;
+      const actors = typeof document.querySelectorAll === 'function' ? [...document.querySelectorAll('#game-main > .scene-actor')] : [];
+      const shellBox = boxOf(document.querySelector('.shell-top'));
+      const floor = shellBox && shellBox.height ? shellBox.bottom + 8 : 0;
+      let artBottom = 0;
+      for (const el of actors) {
+        const box = boxOf(el);
+        if (box) artBottom = Math.max(artBottom, box.bottom);
+      }
+      const need = Math.max(floor, artBottom > 0 ? artBottom - 8 : 0);
+      if (!(need > cssTop + 1)) return;
+      const px = Math.round(need) + 'px';
+      if (typeof style.setProperty === 'function') style.setProperty('top', px, 'important');
+      else style.top = px;
+    }
     function placeTutorial() {
       const card = document.getElementById('tutorial-card');
       if (!card || getComputedStyle(card).display === 'none') return;
@@ -1949,7 +1982,7 @@
         if (r.width > 4 && r.height > 4 && style.display !== 'none' && style.visibility !== 'hidden' && !node.hidden) blockers.push(r);
       };
       pushBox(target);
-      document.querySelectorAll('.action, #game-actions, #home-nav, .rail, .shell-top, #goal-strip, #day-primary, .home-dock, #game-event').forEach(pushBox);
+      document.querySelectorAll('.action, #game-actions, #home-nav, .rail, .shell-top, #goal-strip, #day-primary, .home-dock, #game-event, #day-end, .card-shell-foot').forEach(pushBox);
       const rail = document.querySelector('#home-nav');
       const railRight = rail ? rail.getBoundingClientRect().right : 0;
       const tr = target ? target.getBoundingClientRect() : null;
@@ -1973,6 +2006,24 @@
         break;
       }
       if (!placed) placed = { left: Math.max(8, railRight + 8), top: Math.max(hudBottom + 8, Math.min(H - cr.height - 8, hudBottom + 8)) };
+      const feet = [...document.querySelectorAll('#day-end, .card-shell-foot')].map((node) => node.getBoundingClientRect()).filter((r) => r.width > 4 && r.height > 4);
+      const hitsFoot = (left, top, width, height) => feet.some((b) => left < b.right - 1 && left + width > b.left + 1 && top < b.bottom - 1 && top + height > b.top + 1);
+      if (hitsFoot(placed.left, placed.top, cr.width, cr.height)) {
+        const day = document.getElementById('day-end');
+        const dr = day && !day.hidden ? day.getBoundingClientRect() : null;
+        const gap = dr ? W - dr.right - 16 : 0;
+        if (dr && gap >= 140) {
+          const width = Math.max(140, Math.min(cr.width, gap));
+          pin('width', width + 'px');
+          placed = { left: Math.round(dr.right + 8), top: Math.round(hudBottom + 8), width };
+        } else {
+          let top = hudBottom + 8;
+          const width = Math.min(cr.width, Math.max(140, W - railRight - 24));
+          pin('width', width + 'px');
+          while (top + 80 < H && hitsFoot(railRight + 8, top, width, cr.height)) top += 28;
+          placed = { left: Math.round(Math.max(8, W - width - 8)), top: Math.round(Math.min(top, H - 80)) };
+        }
+      }
       pin('left', Math.round(placed.left) + 'px');
       pin('top', Math.round(placed.top) + 'px');
     }

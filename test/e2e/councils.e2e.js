@@ -116,12 +116,13 @@ async function choicesReachable(page) {
   assert.ok(count >= 4, 'choices ' + count);
   const before = await page.evaluate(() => {
     const event = document.getElementById('game-event');
-    const box = event.getBoundingClientRect();
+    const body = document.querySelector('.event-card.is-council .card-shell-body') || event;
+    const box = body.getBoundingClientRect();
     const hidden = [...document.querySelectorAll('.event-card.is-council .event-choices button')].filter((button) => {
       const r = button.getBoundingClientRect();
       return r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.bottom > innerHeight + 1;
     }).length;
-    return { hidden, scrolls: event.scrollHeight > event.clientHeight + 1 };
+    return { hidden, scrolls: body.scrollHeight > body.clientHeight + 1 };
   });
   if (before.hidden > 0) assert.ok(before.scrolls, 'event area scrolls');
   const seen = new Set();
@@ -132,8 +133,8 @@ async function choicesReachable(page) {
       const choices = [...document.querySelectorAll('.event-card.is-council .event-choices button')];
       if (!choices.includes(button)) return { choice: '' };
       const box = button.getBoundingClientRect();
-      const event = document.getElementById('game-event');
-      const view = event.getBoundingClientRect();
+      const body = document.querySelector('.event-card.is-council .card-shell-body') || document.getElementById('game-event');
+      const view = body.getBoundingClientRect();
       const x = box.left + Math.min(24, box.width / 2);
       const y = box.top + box.height / 2;
       const top = document.elementFromPoint(x, y);

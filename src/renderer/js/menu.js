@@ -337,18 +337,25 @@
   const current = () => $('.focused') || null;
   function scrollProse(a) {
     const el = current();
-    if (!el || el.dataset.scroll !== 'prose') return false;
-    const max = Math.max(0, el.scrollHeight - el.clientHeight);
-    const before = el.scrollTop;
-    if (a === 'up') el.scrollTop = Math.max(0, before - 48);
-    else if (a === 'down') el.scrollTop = Math.min(max, before + 48);
-    else if (a === 'pageup') el.scrollTop = Math.max(0, before - el.clientHeight);
-    else if (a === 'pagedown') el.scrollTop = Math.min(max, before + el.clientHeight);
-    else if (a === 'home') el.scrollTop = 0;
-    else if (a === 'end') el.scrollTop = max;
+    if (!el) return false;
+    let port = null;
+    if (el.dataset && el.dataset.scroll === 'prose') port = el;
+    else if (a === 'pageup' || a === 'pagedown' || a === 'home' || a === 'end') {
+      port = el.closest ? el.closest('.card-shell-body') : null;
+    }
+    if (!port) return false;
+    const max = Math.max(0, port.scrollHeight - port.clientHeight);
+    if (max <= 0) return false;
+    const before = port.scrollTop;
+    if (a === 'up') port.scrollTop = Math.max(0, before - 48);
+    else if (a === 'down') port.scrollTop = Math.min(max, before + 48);
+    else if (a === 'pageup') port.scrollTop = Math.max(0, before - port.clientHeight);
+    else if (a === 'pagedown') port.scrollTop = Math.min(max, before + port.clientHeight);
+    else if (a === 'home') port.scrollTop = 0;
+    else if (a === 'end') port.scrollTop = max;
     else return false;
-    if ((a === 'up' || a === 'down') && el.scrollTop === before) return false;
-    return true;
+    if ((a === 'up' || a === 'down') && port.scrollTop === before) return false;
+    return port.scrollTop !== before || a === 'home' || a === 'end';
   }
   function move(delta) {
     const f = focusables(); if (!f.length) return;
