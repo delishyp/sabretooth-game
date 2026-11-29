@@ -85,6 +85,29 @@ test('Heir with nobody old enough, and Permadeath, both end the run', () => {
   assert.strictEqual(cursor.state.phase, 'over');
 });
 
+test('a sandbox death does not end the run', () => {
+  const plain = ready('sandbox');
+  let cursor = E.act(plain, { type: 'rest' });
+  for (let i = 0; i < 6 && cursor.state.phase !== 'day' && cursor.state.phase !== 'over'; i++) {
+    const type = cursor.state.phase === 'eventResult' ? 'continue' : 'advanceBeat';
+    cursor = E.act(cursor.state, { type });
+  }
+  assert.strictEqual(cursor.state.over, false);
+  assert.notStrictEqual(cursor.state.phase, 'over');
+  assert.notStrictEqual(cursor.state.pending && cursor.state.pending.eventId, 'breeding.player_no_heir');
+  assert.strictEqual(cursor.state.cat.catId, 'c1');
+  const carrying = ready('sandbox');
+  carrying.cat.pregnancy = { conceivedAbsDay: 1, dueAbsDay: 40, sireId: 'briar', litterSize: 2, litterWord: 'two cubs' };
+  cursor = E.act(carrying, { type: 'rest' });
+  for (let i = 0; i < 6 && cursor.state.phase !== 'day' && cursor.state.phase !== 'over'; i++) {
+    const type = cursor.state.phase === 'eventResult' ? 'continue' : 'advanceBeat';
+    cursor = E.act(cursor.state, { type });
+  }
+  assert.strictEqual(cursor.state.over, false);
+  assert.notStrictEqual(cursor.state.pending && cursor.state.pending.eventId, 'breeding.player_no_heir');
+  assert.ok(cursor.state.cat.pregnancy, 'the litter stays when sandbox death is ignored');
+});
+
 test('newly reachable deeds read the facts the game already writes', () => {
   const won = Deeds.scan({
     deathRule: 'permadeath', level: 'standard',

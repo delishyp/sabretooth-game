@@ -427,6 +427,7 @@
     if (book.shown[key]) return null;
     const preg = dam.pregnancy;
     const sire = mateOf(state) && (dam === state.cat ? mateOf(state) : state.cat);
+    const CatTraits = typeof require === 'function' ? require('./cat-traits') : (typeof self !== 'undefined' ? self.CatTraits : null);
     const litterId = 'litter-' + preg.conceivedAbsDay;
     const cubs = [];
     const femaleNames = ['Pebble', 'Fern', 'Mist', 'Wren', 'Lark'];
@@ -435,15 +436,18 @@
       const sex = rng() < 0.5 ? 'female' : 'male';
       const names = sex === 'female' ? femaleNames : maleNames;
       const id = litterId + '-' + i;
+      const bred = sire && CatTraits && CatTraits.breedCub ? CatTraits.breedCub(sire, dam, rng) : null;
       const cub = {
         id, name: names[i % names.length], sex, stage: 'cub', lifeStage: 'cub', ageSeasons: 0,
         birthAbsDay: state.day, faction: prideIdOf(state), met: true, dead: false,
         litterId, parents: { damId: dam.catId || dam.id, sireId: preg.sireId },
-        genes: { v: 2, loci: {}, personality: inheritPersonality(
+        genes: bred ? bred.genes : { v: 2, loci: {}, personality: inheritPersonality(
           (dam.genes && dam.genes.personality) || {},
           (sire && sire.genes && sire.genes.personality) || {},
           rng
         ) },
+        traits: bred ? bred.traits : [],
+        bloodline: bred ? bred.bloodline : {},
         aptitude: rollAptitude(id, 'other'),
         aptitudeTaught: emptyTaught()
       };

@@ -109,6 +109,9 @@ test('portrait-layers v2: undercoat/rim/sheen/nose/claws, barred order, dorsal a
   assert.deepStrictEqual([0, 1, 2].map((n) => und(['cream', 'cream'], ['U+', 'U+', 'U-', 'U-'].slice(2 - n, 4 - n)).undercoat.opacity), [0.35, 0.6, 0.85]);
   assert.strictEqual(C.genesToLayers({ v: 1, loci: { coat: ['leuc', 'leuc'] } }).nose.tint, '#B89A9C');
   assert.ok(C.genesToLayers({ v: 1, loci: { marking: ['barred', 'faintstripe'] } }).markings_barred);
+  const tiger = C.genesToLayers({ v: 1, loci: { marking: ['tiger', 'tiger'] } });
+  assert.ok(tiger.markings_faintstripe, 'tiger alleles use the faintstripe stand-in');
+  assert.ok(!tiger.markings_tiger);
   assert.ok(C.genesToLayers({ v: 1, loci: { marking: ['rosette', 'barred'] } }).markings_rosette);
   for (const id of ['rim', 'sheen']) assert.strictEqual(mf.layers.find((l) => l.id === id).blend, 'screen');
   for (const l of mf.layers.filter((x) => x.id.startsWith('markings_'))) assert.strictEqual(l.blend, 'multiply');

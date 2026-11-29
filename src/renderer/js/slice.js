@@ -136,7 +136,24 @@
     const Quests = (typeof require === 'function' ? require('./quests') : (typeof self !== 'undefined' ? self.Quests : null));
     const Q = Quests ? Quests.create(R) : null;
     const beatsByEvent = loadSampleBeats(sampleBeats);
-    const season = (s) => s.season;
+    const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+    function seasonIndexOf(day) {
+      const len = R.seasonDays || 20;
+      return Math.floor((Math.max(1, day) - 1) / len);
+    }
+    function seasonName(day) { return SEASONS[seasonIndexOf(day) % SEASONS.length]; }
+    function yearOf(day) {
+      const start = R.start && Number.isInteger(R.start.year) ? R.start.year : 1;
+      return start + Math.floor(seasonIndexOf(day) / SEASONS.length);
+    }
+    /** The stored season follows the day, including saves that were stuck on spring. */
+    function syncSeason(s) {
+      if (!s || !s.day) return s;
+      s.season = seasonName(s.day);
+      s.year = yearOf(s.day);
+      return s;
+    }
+    const season = (s) => seasonName(s.day);
     /** needs §1.6a named state. */
     const needState = (v) => (v <= 0 ? 'empty' : v < N.thresholds.critical ? 'critical' : v < N.thresholds.low ? 'low' : 'ok');
     const worstInjury = (s) => (s.injuries.some((i) => i.tier === 'serious') ? 'serious' : s.injuries.length ? 'minor' : null);
@@ -198,7 +215,7 @@
       if (Councils && Councils.ensure) Councils.ensure(s);
       const Breeding = typeof require === 'function' ? require('./breeding') : (typeof self !== 'undefined' ? self.Breeding : null);
       if (Breeding && Breeding.migrateSave) Breeding.migrateSave(s);
-      return s;
+      return syncSeason(s);
     }
     function bondDeps(s, rep) {
       return {
@@ -1040,6 +1057,7 @@
     // ---------- day end ----------
     function endDay(s, rep, ctx) {
       ctx = ctx || {};
+      syncSeason(s);
       Payoffs.settleRendezvous(s);
       Follow.spreadRumors(s);
       let hazardHit = false;
@@ -1075,7 +1093,17 @@
       const Breeding = typeof require === 'function' ? require('./breeding') : (typeof self !== 'undefined' ? self.Breeding : null);
       if (Breeding && !s.dead && !s.travel) {
         const bred = Breeding.onDay(s, { slots });
-        if (bred && !ev) ev = bred;
+        if (bred) {
+          if (ev && ev.kind === 'region' && ev.eventId && Array.isArray(s.usedEvents)) {
+            const at = s.usedEvents.lastIndexOf(ev.eventId);
+            if (at >= 0) s.usedEvents.splice(at, 1);
+          }
+          ev = bred;
+        }
+      }
+      if ((s.deathRule || 'permadeath') === 'sandbox' && s.dead) {
+        s.dead = null;
+        if (s.needs && (s.needs.health || 0) <= 0) s.needs.health = 1;
       }
       if (s.dead) {
         const lost = Breeding && Breeding.litterLostEvent(s);
@@ -1097,7 +1125,7 @@
       const finished = !Pair.enabled && s.day >= R.seasonDays;
       const Councils = typeof require === 'function' ? require('./councils') : (typeof self !== 'undefined' ? self.Councils : null);
       if (Councils) Councils.scan(s);
-      if (!finished && !closing) s.day += 1;
+      if (!finished && !closing) { s.day += 1; syncSeason(s); }
       if (ev) {
         s.pending = ev; s.phase = ev.result ? 'eventResult' : 'event';
         if (finished) s.endsAfterEvent = true;
@@ -1130,6 +1158,7 @@
       const p = s.pending;
       if (p && p.seasonEnd) {
         Pair.commitSeason(s);
+        syncSeason(s);
         s.pending = null;
         s.endsAtWindow = false;
         if (s.dead && passToHeir(s)) return { state: s };
@@ -1620,7 +1649,7 @@
       const Breeding = typeof require === 'function' ? require('./breeding') : (typeof self !== 'undefined' ? self.Breeding : null);
       if (Breeding && Breeding.migrateSave) Breeding.migrateSave(s);
       s.saveVersion = R.saveVersion;
-      return s;
+      return syncSeason(s);
     }
     function settleBeatText(beats, ctx) {
       if (!Array.isArray(beats) || !ctx || !ctx.npc) return;
