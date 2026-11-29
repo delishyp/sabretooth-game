@@ -1,0 +1,58 @@
+{
+  "_note": "r3c (tiger3c): r3b values except Black strength 0.80 -> 0.60 (#1A1B1F). The r3c stripe edges follow the fur strands, i.e. they run along / next to the ink strokes in the mane, ruff and tufts, so on Black more stripe px sit 2-4 px from ink and the bleed95 V1 lineart-legibility median drops: male 0.118 @0.80, 0.119 @0.70-0.74, 0.1198 @0.66 (fail), 0.120 @0.62, 0.121 @0.55; 0.60 is the darkest setting kept with a small margin. Cost: Black stripes read weaker than r3b (see NOTES). r3c-2 (tuft strands, 06:50+): male V1 fell to 0.1197 @0.60 -> Black strength 0.55 (male 0.121 measured earlier at 0.55).",
+  "default": {
+    "colour": "#3A2818",
+    "strength": 0.75
+  },
+  "coats": {
+    "tan": {
+      "colour": "#3A2818",
+      "strength": 0.88,
+      "tip_colour": "#1E140C",
+      "tip_strength": 0.92
+    },
+    "sandy": {
+      "colour": "#5B4127",
+      "strength": 0.82,
+      "tip_colour": "#33241A",
+      "tip_strength": 0.88
+    },
+    "brown": {
+      "colour": "#2A170D",
+      "strength": 0.84,
+      "tip_colour": "#150B06",
+      "tip_strength": 0.9
+    },
+    "gray": {
+      "colour": "#2E2A26",
+      "strength": 0.88,
+      "tip_colour": "#1A1816",
+      "tip_strength": 0.92
+    },
+    "pale": {
+      "colour": "#55483C",
+      "strength": 0.85,
+      "tip_colour": "#3A3129",
+      "tip_strength": 0.9
+    },
+    "black": {
+      "colour": "#0C0C0C",
+      "strength": 1.0,
+      "ink_clear": {
+        "px0": 3.5,
+        "px1": 8.0,
+        "amount": 0.7,
+        "tip_amount": 0.0
+      },
+      "tip_colour": "#050505",
+      "tip_strength": 0.95
+    }
+  },
+  "_note_r3c1": "r3c.1: Black #1A1B1F @0.55 -> #182236 @0.80 (cooler, a little bluer than the coat, at the r3b strength). bleed95 V1 (ink vs bare coat 2-4 px, local 13 px mean) is what limits Black: neutral darks at 0.72-0.80 give male V1 0.115-0.119 (fail); the cool colour adds hue / chroma contrast (stripe core vs ring dE ~9.7 vs 7.8 at the old setting) at about the same L*, so V1 stays 0.120 (male) / 0.124 (female). Tried: #0E1018@.70, #141C30@.70, #16202F@.78, #151B26@.80, #191D27@.75, #1B2030@.80, #1A1E2A@.72, #1C202B@.80 (male V1 fail 0.115-0.1199); #1A2438@.75 / #1C2840@.80 pass but bluer; an ink knock-out (stripe alpha eased off within 2.5-3 px of ink) at #1A1B1F/.80 only moved V1 0.118 -> 0.119, not used (r95.py unchanged).",
+  "_note_r3c2": "r3c.2: Black neutral #0C0C0C @0.90 + ink_clear (stripe alpha eased off within 3-6.5 px of lineart alpha > .5, 95% at <= 3 px) replaces navy #182236; tail tip per coat tip_colour / tip_strength (darker colour, layer stripes_tiger3c2_tip.png); Pale mane_strength 0.75 in the mane / neck (layer stripes_tiger3c2_mane.png). Tan / Brown / Gray / Sandy colour + strength unchanged.",
+  "_note_r41": "r4.1: raise per-coat strength so stripes read dark/bold (Director: thin, soft, low-contrast on r4). Black stays neutral #0C0C0C @0.90; ink_clear widened (px0 3.5, px1 8) because thicker/crisper cores sit closer to ink and V1 must stay >=0.12. Pale 0.56->0.74 (mane_strength 0.88). Tan/Sandy/Brown/Gray each +0.10 to +0.12.",
+  "_note_r43": "r4.3: one shared stripe alpha, only colour and strength vary per coat. Dropped Pale mane_strength and fore_strength (r4.2f zone overrides). Pale colour #7A6C5C @0.70 -> #55483C @0.85 so thin edges still show on a light coat (same strength everywhere on the body). Black ink_clear is kept only as gentle as V1 >= 0.12 requires (see REPORT / FROZEN). tip_colour / tip_strength still darken the tail-tip layer (a second colour, slightly higher strength on the tip mask only).",
+  "_note_r43_ink_clear": "Black ink_clear kept as gentle as V1>=0.12 allows. r4.2f was amount=0.95 (px0=3.5,px1=8,tip_amount=0). Probe (official V1 def): no ink_clear male V1=0.1149 FAIL; amount 0.50 -> 0.1203 (too tight); amount 0.70 -> 0.1232; amount 0.85 -> 0.1249; amount 0.95 -> 0.1265. Chosen: amount=0.70, px0=3.5, px1=8.0, tip_amount=0.0. No mask reshape.",
+  "_note_r43_gray": "Gray colour #3F3A35 @0.74 -> #2E2A26 @0.88 so thin edges still reach \u0394E*>=3 on a mid coat (same rationale as Pale/Sandy). Body strength is uniform (no zone overrides).",
+  "_note_r43_black_strength": "Black colour stays #0C0C0C. Strength 0.90 -> 1.00 (uniform) to lift thin-edge \u0394E as far as tint/strength allow. Even at 1.00, male visible-mask IoU vs tan is ~0.92 because a near-black stripe on a black coat cannot push every thin edge to \u0394E*>=3, and ink_clear cannot go below amount 0.70 without V1 falling under 0.12. The shared alpha is not reshaped."
+}

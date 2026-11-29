@@ -1,7 +1,7 @@
 name: Unit and e2e
 on:
   push:
-    branches: [cursor/ui-overflow-0112]
+    branches: [cursor/ui-overflow-0112, cursor/art-tiger45]
     paths:
       - src/**
       - test/**
@@ -36,3 +36,10 @@ jobs:
         run: npm test
       - name: End-to-end tests
         run: xvfb-run -a node test/e2e/run-all.js
+      - name: Tiger r4.5 contact sheet
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiger45-contact-sheet
+          path: qa/tiger45/contact-sheet.png
+          if-no-files-found: ignore
