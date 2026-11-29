@@ -1,4 +1,4 @@
-/** Live hunt and hyena cards keep Save on screen and let the last choice scroll into a click. */
+/** Live hunt and hyena choices are clicked at their centre, and the story stays inside the card. */
 const { _electron: electron } = require('playwright-core');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -26,82 +26,99 @@ const root = path.join(__dirname, '..', '..');
     await page.evaluate((v) => window.__menuDebug.setUiScale(v), scale);
     await frames();
   };
-  const cardFit = async (label) => {
-    const before = await page.evaluate(() => {
-      const row = document.querySelector('#game-event .story-row');
-      const choices = [...document.querySelectorAll('#game-event .event-choices button')];
-      const last = choices[choices.length - 1];
-      const save = document.querySelector('#game-event [data-g="save"]');
-      if (!row || !last || !save) return { missing: true };
-      const oy = getComputedStyle(row).overflowY;
-      return {
-        overflow: oy,
-        scroll: row.scrollHeight > row.clientHeight + 4,
-        last: last.dataset.choice || last.dataset.g || '',
-        text: (document.querySelector('#game-event') || {}).innerText || ''
-      };
+  const choiceCount = () => page.locator('#game-event .event-choices button').count();
+  const measure = (index) => page.evaluate((i) => {
+    const buttons = [...document.querySelectorAll('#game-event .event-choices button')];
+    const btn = buttons[i];
+    const card = document.querySelector('#game-event .encounter-card');
+    const copy = document.querySelector('#game-event .story-copy');
+    const row = document.querySelector('#game-event .story-row');
+    const rowR = row.getBoundingClientRect();
+    const save = document.querySelector('#game-event [data-g="save"]');
+    if (!btn || !card || !copy || !row || !save) return { missing: true };
+    const r = btn.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const hit = document.elementFromPoint(cx, cy);
+    const hitName = hit ? [hit.tagName, hit.id, hit.className, (hit.innerText || '').trim().slice(0, 60)].join('|') : 'none';
+    const cr = card.getBoundingClientRect();
+    const copyR = copy.getBoundingClientRect();
+    const paras = [...copy.querySelectorAll('p')];
+    const sr = save.getBoundingClientRect();
+    const saveHit = document.elementFromPoint(sr.left + sr.width / 2, sr.top + sr.height / 2);
+    const inView = r.width > 8 && r.height > 8 && r.top >= -1 && r.left >= -1 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1;
+    return {
+      text: (btn.innerText || '').trim().slice(0, 48),
+      cx, cy, inView,
+      self: !!(hit && (hit === btn || btn.contains(hit))),
+      hitName,
+      sw: btn.scrollWidth,
+      cw: btn.clientWidth,
+      storyPast: copyR.right > cr.right + 1 || paras.some((p) => p.getBoundingClientRect().right > cr.right + 1 || p.scrollWidth > p.clientWidth + 1),
+      overflow: getComputedStyle(copy).overflowY,
+      saveIn: sr.width > 8 && sr.top >= -1 && sr.left >= -1 && sr.bottom <= innerHeight + 1 && sr.right <= innerWidth + 1,
+      saveSelf: !!(saveHit && saveHit.closest && saveHit.closest('[data-g="save"]')),
+      top: r.top,
+      bottom: r.bottom,
+      saveTop: sr.top,
+      rowTop: rowR.top,
+      rowBottom: rowR.bottom,
+      inRow: cy >= rowR.top + 2 && cy <= rowR.bottom - 2,
+      pos: getComputedStyle(btn).position,
+      scrollTop: row.scrollTop,
+      parent: btn.parentElement && btn.parentElement.className
+    };
+  }, index);
+  const wheelToward = async (info) => {
+    const spot = await page.evaluate(() => {
+      const row = document.querySelector('#game-event .story-copy') || document.querySelector('#game-event .story-row');
+      const r = row.getBoundingClientRect();
+      const x = Math.min(innerWidth - 8, Math.max(8, r.left + 28));
+      for (let y = r.top + 10; y < r.bottom - 8; y += 10) {
+        const hit = document.elementFromPoint(x, y);
+        if (hit && (hit === row || row.contains(hit))) return { x, y };
+      }
+      return { x, y: Math.min(innerHeight - 8, Math.max(8, r.top + 16)) };
     });
-    assert.ok(!before.missing, label + ' missing card parts');
-    assert.strictEqual(before.overflow, 'auto', label + ' body does not scroll');
-    assert.ok(before.text.length > 80, label + ' card text is too short');
-    if (before.scroll) {
-      const row = page.locator('#game-event .story-row');
-      await row.focus();
-      await page.keyboard.press('End');
-      await page.mouse.move(640, 400);
-      await page.mouse.wheel(0, 400);
+    await page.mouse.move(spot.x, spot.y);
+    const delta = info.cy < info.rowTop + 4 ? -140 : 140;
+    await page.mouse.wheel(0, delta);
+    await frames();
+  };
+  const checkCard = async (label) => {
+    const n = await choiceCount();
+    assert.ok(n > 0, label + ' has no choices');
+    const snap = await page.evaluate(() => {
+      const s = window.__menuDebug.game().state;
+      return JSON.stringify({ phase: s.phase, pending: s.pending, encounters: s.encounters });
+    });
+    for (let i = 0; i < n; i++) {
+      let seen = null;
+      for (let spin = 0; spin < 14; spin++) {
+        seen = await measure(i);
+        if (!seen.missing && seen.inView && seen.inRow && seen.self && seen.sw <= seen.cw + 1 && !seen.storyPast && seen.overflow === 'auto' && seen.saveIn && seen.saveSelf) break;
+        await wheelToward(seen);
+      }
+      assert.ok(seen && !seen.missing, label + ' choice ' + i + ' missing');
+      assert.strictEqual(seen.overflow, 'auto', label + ' story does not scroll');
+      assert.ok(!seen.storyPast, label + ' story wider than the card');
+      assert.ok(seen.saveIn && seen.saveSelf, label + ' Save is not pinned ' + JSON.stringify(seen));
+      assert.ok(seen.inView, label + ' choice off screen ' + seen.text);
+      assert.ok(seen.self, label + ' centre is not the choice ' + seen.hitName);
+      assert.ok(seen.sw <= seen.cw + 1, label + ' label truncated ' + seen.text + ' ' + seen.sw + '>' + seen.cw);
+      await page.mouse.click(seen.cx, seen.cy);
+      await frames();
+      await page.evaluate((raw) => {
+        const back = JSON.parse(raw);
+        const game = window.__menuDebug.game();
+        const s = game.state;
+        s.phase = back.phase;
+        s.pending = back.pending;
+        s.encounters = back.encounters;
+        game.render();
+      }, snap);
       await frames();
     }
-    await page.evaluate(() => {
-      const last = [...document.querySelectorAll('#game-event .event-choices button')].pop();
-      if (last) last.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    });
-    await frames();
-    const hit = await page.evaluate(() => {
-      const save = document.querySelector('#game-event [data-g="save"]');
-      const last = [...document.querySelectorAll('#game-event .event-choices button')].pop();
-      const box = (el) => {
-        const r = el.getBoundingClientRect();
-        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height };
-      };
-      const inside = (r) => r.h > 8 && r.top >= -1 && r.left >= -1 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1;
-      const point = (el) => {
-        const r = el.getBoundingClientRect();
-        return document.elementFromPoint(r.left + r.width / 2, Math.min(r.bottom - 4, Math.max(r.top + 4, innerHeight / 2)));
-      };
-      const evEl = document.querySelector('#game-event');
-      const ev = evEl.getBoundingClientRect();
-      const card = document.querySelector('#game-event .encounter-card').getBoundingClientRect();
-      const row = document.querySelector('#game-event .story-row');
-      return {
-        saveIn: inside(box(save)),
-        lastIn: inside(box(last)),
-        saveHit: !!(point(save) && point(save).closest && point(save).closest('[data-g="save"]')),
-        save: box(save),
-        ev: { top: Math.round(ev.top), bottom: Math.round(ev.bottom), h: Math.round(ev.height) },
-        card: { top: Math.round(card.top), bottom: Math.round(card.bottom), h: Math.round(card.height) },
-        row: row ? getComputedStyle(row).overflowY : '',
-        H: innerHeight
-      };
-    });
-    assert.ok(hit.saveIn, label + ' Save is outside the viewport ' + JSON.stringify(hit));
-    assert.ok(hit.saveHit, label + ' Save is not clickable');
-    assert.ok(hit.lastIn, label + ' last choice is outside the viewport');
-    await page.locator('#game-event [data-g="save"]').click();
-    await page.waitForFunction(() => /saved/i.test((document.querySelector('#toasts .toast') || {}).textContent || ''));
-  };
-  const clickLast = async (label) => {
-    const last = page.locator('#game-event .event-choices button').last();
-    await last.scrollIntoViewIfNeeded();
-    const choice = await last.getAttribute('data-choice');
-    await last.click();
-    await frames();
-    const moved = await page.evaluate((id) => {
-      const s = window.__menuDebug.game().state;
-      const pending = s.encounters && s.encounters.pending;
-      return !pending || pending.nodeId !== 'opening' || pending.choiceId === id || s.phase !== 'encounter';
-    }, choice);
-    assert.ok(moved, label + ' last choice did not click');
   };
   try {
     await page.waitForFunction(() => window.__menuDebug);
@@ -128,10 +145,8 @@ const root = path.join(__dirname, '..', '..');
       await fit(w, h, scale);
       await page.evaluate(() => window.__menuDebug.game().render());
       await frames();
-      await cardFit('hunt ' + w + 'x' + h + '@' + scale);
+      await checkCard('hunt ' + w + 'x' + h + '@' + scale);
     }
-    await fit(853, 480, 1.5);
-    await clickLast('hunt');
     await page.evaluate(() => {
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -161,10 +176,8 @@ const root = path.join(__dirname, '..', '..');
       await fit(w, h, scale);
       await page.evaluate(() => window.__menuDebug.game().render());
       await frames();
-      await cardFit('hyena ' + w + 'x' + h + '@' + scale);
+      await checkCard('hyena ' + w + 'x' + h + '@' + scale);
     }
-    await fit(853, 480, 1.5);
-    await clickLast('hyena');
     console.log('encounter scroll e2e ok');
   } finally {
     await app.close().catch(() => {});
