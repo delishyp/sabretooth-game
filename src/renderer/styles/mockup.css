@@ -2520,6 +2520,63 @@ html[data-choice-stack="1"] .screen[data-screen="game"] #game-event:has(.encount
   box-sizing: border-box !important;
   padding: 4px 0 80px !important;
 }
+@media (max-height: 640px) {
+  .screen[data-screen="game"] #game-event .encounter-card,
+  html[data-choice-stack="1"] .screen[data-screen="game"] #game-event .encounter-card {
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 8px !important;
+    gap: 4px !important;
+    max-height: 100% !important;
+    height: 100% !important;
+    overflow: hidden !important;
+  }
+  .screen[data-screen="game"] #game-event .encounter-card .talk-utility {
+    flex: 0 0 auto !important;
+  }
+  .screen[data-screen="game"] #game-event .encounter-card .talk-utility button,
+  .screen[data-screen="game"] #game-event .encounter-card .event-choices button,
+  html[data-choice-stack="1"] .screen[data-screen="game"] #game-event .encounter-card .event-choices button {
+    min-height: 0 !important;
+    padding: 4px 8px !important;
+    font-size: 18px !important;
+    line-height: 18px !important;
+  }
+  .screen[data-screen="game"] #game-event .encounter-card .story-row,
+  html[data-choice-stack="1"] .screen[data-screen="game"] #game-event .encounter-card .story-row {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+    gap: 0 !important;
+    overflow: hidden !important;
+    grid-template-columns: none !important;
+  }
+  .screen[data-screen="game"] #game-event .encounter-card .story-copy {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    width: 100% !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+  .screen[data-screen="game"] #game-event .encounter-card .story-row > .event-choices,
+  html[data-choice-stack="1"] .screen[data-screen="game"] #game-event .encounter-card .story-row > .event-choices {
+    flex: 0 0 auto !important;
+    align-self: stretch !important;
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    align-content: start !important;
+  }
+}
 .screen[data-screen="game"] #game-event .encounter-card .encounter-moves button {
   display: block !important;
   position: static !important;
