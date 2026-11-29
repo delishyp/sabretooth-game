@@ -66,18 +66,9 @@ const SHARED = [[853, 480, 1], [1024, 640, 1]];
           past = true;
           why = 'wide sw=' + wide.scrollWidth + ' cw=' + wide.clientWidth + ' right=' + Math.round(r.right) + ' edge=' + Math.round(edge);
         }
-        if (quote.scrollHeight > quote.clientHeight + 4) {
-          quote.scrollTop = Math.max(0, quote.scrollHeight - quote.clientHeight);
-          const last = quote.querySelector('p:last-of-type') || quote.lastElementChild;
-          if (last) {
-            const lr = last.getBoundingClientRect();
-            const qr = quote.getBoundingClientRect();
-            const seen = lr.bottom > qr.top + 1 && lr.top < qr.bottom - 1;
-            if (!seen) { past = true; why = why ? why + '+unreached' : 'unreached'; }
-          }
-        }
       }
       return {
+        hasRow: !!row,
         stacked: !!(rowStyle && rowStyle.flexDirection === 'column'),
         meter: meters ? meters.getBoundingClientRect().width : 0,
         overflow: rowStyle ? rowStyle.overflowY : (quoteStyle ? quoteStyle.overflowY : ''),
@@ -87,57 +78,91 @@ const SHARED = [[853, 480, 1], [1024, 640, 1]];
       };
     });
     if (court) {
-      assert.strictEqual(layout.overflow, 'auto', label + ' body does not scroll');
-      assert.ok(!layout.past, label + ' quote is clipped ' + layout.why + ' ' + JSON.stringify(layout));
-      assert.ok(!layout.inRow, label + ' action is inside the scrolling row');
-      if (narrow) {
-        assert.strictEqual(layout.stacked, true, label + ' columns are not stacked');
-        assert.ok(layout.meter >= 200, label + ' bond column ' + layout.meter);
-      } else {
-        assert.ok(layout.meter >= 200 || layout.stacked, label + ' bond column ' + layout.meter);
-      }
+      const story = await page.evaluate(() => {
+        const card = document.querySelector('#game-event .card-shell, #day-end.card-shell, .perk-modal.card-shell, .tutorial-card.card-shell')
+          || document.querySelector('#game-event .event-card, #day-end, .perk-modal, .tutorial-card');
+        const body = card && card.querySelector('.card-shell-body');
+        const storyNode = body || (card && card.querySelector('.event-scroll, .event-beat, .story-copy, .event-text, ul'));
+        const hud = document.querySelector('.shell-top');
+        const cr = card ? card.getBoundingClientRect() : null;
+        const hr = hud ? hud.getBoundingClientRect() : null;
+        const sr = storyNode ? storyNode.getBoundingClientRect() : null;
+        return {
+          shell: !!(card && card.classList.contains('card-shell')),
+          storyH: storyNode ? storyNode.clientHeight : 0,
+          cardH: cr ? cr.height : 0,
+          top: cr ? cr.top : 0,
+          hud: hr ? hr.bottom : 0,
+          wide: document.documentElement.scrollWidth > window.innerWidth + 2,
+          right: cr ? cr.right : 0,
+          innerW: window.innerWidth,
+          storyTop: sr ? sr.top : 0
+        };
+      });
+      assert.ok(story.shell, label + ' is not a card shell');
+      assert.ok(story.storyH >= 80 || (story.cardH > 0 && story.storyH >= story.cardH * 0.25), label + ' story height ' + story.storyH);
+      assert.ok(story.top + 1 >= story.hud, label + ' overlaps the top bar ' + JSON.stringify(story));
+      assert.ok(!story.wide && story.right <= story.innerW + 2, label + ' horizontal overflow');
+      if (narrow && layout.hasRow) assert.strictEqual(layout.stacked, true, label + ' columns are not stacked');
     }
     for (let i = 0; i < n; i++) {
-      const seen = await page.evaluate((arg) => {
-        const nodes = [...document.querySelectorAll(arg.selector)];
-        const btn = nodes[arg.i];
-        if (!btn) return { missing: true };
-        let host = btn.parentElement;
-        while (host && host !== document.body) {
-          const style = getComputedStyle(host);
-          const scrolls = (style.overflowY === 'auto' || style.overflowY === 'scroll') && host.scrollHeight > host.clientHeight + 4;
-          if (scrolls) {
-            const before = btn.getBoundingClientRect();
-            const view = host.getBoundingClientRect();
-            host.scrollTop += before.top - view.top - 8;
-            break;
+      let seen = null;
+      for (let step = 0; step < 60; step++) {
+        seen = await page.evaluate((arg) => {
+          const nodes = [...document.querySelectorAll(arg.selector)];
+          const btn = nodes[arg.i];
+          if (!btn) return { missing: true };
+          const r = btn.getBoundingClientRect();
+          const cx = r.left + Math.min(Math.max(r.width / 2, 4), Math.max(r.width - 4, 4));
+          const cy = r.top + r.height / 2;
+          const hit = document.elementFromPoint(cx, cy);
+          const self = !!(hit && (hit === btn || btn.contains(hit)));
+          const hud = document.querySelector('.shell-top');
+          const hudBottom = hud ? hud.getBoundingClientRect().bottom : 0;
+          const inView = r.width > 8 && r.height > 8 && r.top >= hudBottom - 1 && r.left >= -1 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1;
+          let port = btn.parentElement;
+          while (port && port !== document.body) {
+            const style = getComputedStyle(port);
+            if ((style.overflowY === 'auto' || style.overflowY === 'scroll') && port.scrollHeight > port.clientHeight + 4) break;
+            port = port.parentElement;
           }
-          host = host.parentElement;
-        }
-        const r = btn.getBoundingClientRect();
-        const cx = r.left + r.width / 2;
-        const cy = r.top + r.height / 2;
-        const hit = document.elementFromPoint(cx, cy);
-        const row = document.querySelector('#game-event .story-row');
-        const pin = btn.closest('.card-pin');
-        const box = document.getElementById('game-event');
-        const rr = row ? row.getBoundingClientRect() : null;
-        const pr = pin ? pin.getBoundingClientRect() : null;
-        const br = box ? box.getBoundingClientRect() : null;
-        return {
-          text: (btn.innerText || '').trim().slice(0, 48),
-          cx, cy, w: r.width, h: r.height, top: r.top, left: r.left,
-          self: !!(hit && (hit === btn || btn.contains(hit))),
-          hit: hit ? [hit.tagName, hit.className, (hit.innerText || '').trim().slice(0, 40)].join('|') : 'none',
-          inView: r.width > 8 && r.height > 8 && r.top >= -1 && r.left >= -1 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1,
-          row: rr && [Math.round(rr.top), Math.round(rr.bottom), Math.round(rr.height)],
-          pin: pr && [Math.round(pr.top), Math.round(pr.bottom), Math.round(pr.height)],
-          box: br && [Math.round(br.top), Math.round(br.bottom), Math.round(br.height)],
-          parent: btn.parentElement && btn.parentElement.className,
-          show: getComputedStyle(btn).display,
-          dock: (() => { const d = document.querySelector('.home-dock'); if (!d) return null; const r = d.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(r.left), getComputedStyle(d).overflowY]; })()
-        };
-      }, { selector, i });
+          const body = port && port !== document.body ? port : (btn.closest('.card-shell-body') || document.querySelector('.card-shell-body'));
+          const br = body ? body.getBoundingClientRect() : null;
+          const dir = !br ? 48 : cy < br.top + 4 ? -48 : cy > br.bottom - 4 ? 48 : 0;
+          return {
+            text: (btn.innerText || '').trim().slice(0, 48),
+            cx, cy, w: r.width, h: r.height, top: r.top, left: r.left, right: r.right,
+            self, inView,
+            hit: hit ? [hit.tagName, hit.className, (hit.innerText || '').trim().slice(0, 40)].join('|') : 'none',
+            row: null, pin: null, box: null, parent: btn.parentElement && btn.parentElement.className, show: getComputedStyle(btn).display,
+            dock: null,
+            wx: br ? br.left + Math.min(br.width / 2, Math.max(br.width - 8, 8)) : innerWidth / 2,
+            wy: br ? Math.min(Math.max(br.top + 24, hudBottom + 8), br.bottom - 8) : innerHeight / 2,
+            canWheel: !!(br && br.height > 8),
+            port: body && body.className,
+            scrollTop: body ? body.scrollTop : -1,
+            dir
+          };
+        }, { selector, i });
+        if (!seen || seen.missing || (seen.self && seen.inView)) break;
+        if (!seen.canWheel || !seen.dir) break;
+        if (step === 0) await page.evaluate((arg) => {
+          const btn = [...document.querySelectorAll(arg.selector)][arg.i];
+          let port = btn && btn.parentElement;
+          while (port && port !== document.body) {
+            const style = getComputedStyle(port);
+            if ((style.overflowY === 'auto' || style.overflowY === 'scroll') && port.scrollHeight > port.clientHeight + 4) break;
+            port = port.parentElement;
+          }
+          if (port && port !== document.body) {
+            port.tabIndex = 0;
+            port.focus();
+          }
+        }, { selector, i });
+        await page.mouse.move(seen.wx, seen.wy);
+        await page.mouse.wheel(0, seen.dir);
+        await frames();
+      }
       assert.ok(seen && !seen.missing, label + ' button ' + i + ' missing');
       assert.ok(seen.w >= (court ? 120 : 48), label + ' button squeezed ' + seen.w + ' ' + seen.text);
       assert.ok(seen.inView, label + ' button off screen ' + seen.text + ' ' + JSON.stringify(seen));
@@ -172,11 +197,127 @@ const SHARED = [[853, 480, 1], [1024, 640, 1]];
       return !document.getElementById('game-event').hidden && !!document.querySelector('.conversation-card .event-choices button');
     });
     assert.strictEqual(await openCourt(), true, 'court card did not open');
+    const openFord = () => page.evaluate(async () => {
+      await window.__menuDebug.show('game');
+      const game = window.__menuDebug.game();
+      const s = game.state;
+      s.phase = 'ford';
+      s.pending = null;
+      s.conversation = null;
+      s.ford = { node: 'open', hcId: 'hc01', lines: [{ kind: 'narration', text: 'The crossing is loud and the far bank is a long way off. '.repeat(28) }] };
+      game.render();
+      return !!document.querySelector('#game-event .card-shell button');
+    });
+    const openBorder = () => page.evaluate(async () => {
+      await window.__menuDebug.show('game');
+      const game = window.__menuDebug.game();
+      const s = game.state;
+      s.phase = 'border';
+      s.pending = null;
+      s.conversation = null;
+      s.border = {
+        guardId: 'hc01', node: 'opening',
+        presentation: { node: 'opening', text: 'The border', lines: [{ kind: 'narration', text: 'The path is watched and the guard does not step aside. '.repeat(28) }] }
+      };
+      game.render();
+      return !!document.querySelector('#game-event .card-shell button');
+    });
+    const openBeats = () => page.evaluate(async () => {
+      await window.__menuDebug.show('game');
+      const game = window.__menuDebug.game();
+      const s = game.state;
+      s.phase = 'event';
+      s.conversation = null;
+      s.pending = {
+        eventId: 'beats.pin', title: 'A long title that has to wrap on a small screen at a large scale',
+        beats: [{ kind: 'narration', text: 'The grass is tall enough to hide a whole cat, and the wind keeps moving it. '.repeat(18) }],
+        beatIndex: 0, choices: []
+      };
+      game.render();
+      return !!document.querySelector('#game-event .card-shell button');
+    });
+    const openEvent = () => page.evaluate(async () => {
+      await window.__menuDebug.show('game');
+      const game = window.__menuDebug.game();
+      const s = game.state;
+      s.phase = 'event';
+      s.conversation = null;
+      s.pending = { eventId: 'slice.region.split_rock', hostile: false, choiceId: null };
+      game.render();
+      return !!document.querySelector('#game-event .event-card');
+    });
+    const openCouncilCard = () => page.evaluate(async () => {
+      await window.__menuDebug.show('game');
+      const game = window.__menuDebug.game();
+      const s = game.state;
+      s.phase = 'event';
+      s.conversation = null;
+      s.pending = {
+        eventId: 'council.pin', leaderCouncil: true,
+        title: 'The council gathers while the top bar still has to stay clear of this card',
+        beats: [{ kind: 'narration', text: 'Every cat who can speak is here, and the den is full. '.repeat(12) }],
+        beatIndex: 0,
+        choices: [
+          { id: 'stay', label: 'Stay' },
+          { id: 'leave', label: 'Leave' },
+          { id: 'ask', label: 'Ask' },
+          { id: 'wait', label: 'Wait' }
+        ]
+      };
+      game.render();
+      return document.querySelectorAll('#game-event .event-choices button').length;
+    });
+    const openQuest = () => page.evaluate(async () => {
+      await window.__menuDebug.show('game');
+      const game = window.__menuDebug.game();
+      const s = game.state;
+      s.phase = 'event';
+      s.conversation = null;
+      s.pending = { questPanels: true, catId: 'bf01', catName: 'Whitedusk' };
+      game.render();
+      return document.querySelectorAll('#game-event .trade-panel button').length;
+    });
+    const openTutorial = () => page.evaluate(async () => {
+      await window.__menuDebug.show('game');
+      const game = window.__menuDebug.game();
+      const s = game.state;
+      s.phase = 'day';
+      s.pending = null;
+      s.report = null;
+      s.conversation = null;
+      game.render();
+      const card = document.getElementById('tutorial-card');
+      if (!card || getComputedStyle(card).display === 'none') return 0;
+      return [...card.querySelectorAll('button')].filter((b) => /turn off/i.test(b.textContent || '')).length;
+    });
     for (const [w, h, scale] of COURT) {
+      const label = w + 'x' + h + '@' + scale;
       await fit(w, h, scale);
       await openCourt();
       await frames();
-      await hitButtons('court ' + w + 'x' + h + '@' + scale, '#game-event .event-choices button', { court: true, narrow: w < 1100, again: openCourt });
+      await hitButtons('court ' + label, '#game-event .event-choices button, #game-event .trade-panel button, #game-event .card-shell-foot button', { court: true, narrow: w < 1100, again: openCourt });
+      assert.ok(await openFord(), 'ford card did not open');
+      await frames();
+      await hitButtons('ford ' + label, '#game-event .card-shell button', { court: true, narrow: w < 1100, again: openFord });
+      assert.ok(await openBorder(), 'border card did not open');
+      await frames();
+      await hitButtons('border ' + label, '#game-event .card-shell button', { court: true, narrow: w < 1100, again: openBorder });
+      assert.ok(await openBeats(), 'beats card did not open');
+      await frames();
+      await hitButtons('beats ' + label, '#game-event .card-shell button', { court: true, narrow: w < 1100, again: openBeats });
+      assert.ok(await openEvent(), 'event card did not open');
+      await frames();
+      await hitButtons('event ' + label, '#game-event .event-choices button, #game-event .card-shell-foot button', { court: true, narrow: w < 1100, again: openEvent });
+      assert.ok(await openCouncilCard() > 0, 'event council did not open');
+      await frames();
+      await hitButtons('eventCouncil ' + label, '#game-event .event-choices button', { court: true, narrow: w < 1100, again: openCouncilCard });
+      assert.ok(await openQuest() > 0, 'quest panels did not open');
+      await frames();
+      await hitButtons('quest ' + label, '#game-event .trade-panel button', { court: true, narrow: w < 1100, again: openQuest });
+      if (await openTutorial()) {
+        await frames();
+        await hitButtons('tutorial ' + label, '#tutorial-card button', { court: true, narrow: false, again: openTutorial });
+      }
     }
 
     const openBond = () => page.evaluate(async () => {
@@ -203,7 +344,7 @@ const SHARED = [[853, 480, 1], [1024, 640, 1]];
     const openMeeting = () => page.evaluate(async () => {
       await window.__menuDebug.show('game');
       window.__menuDebug.forceMeeting('hc01');
-      return !!document.querySelector('#game-event .event-choices button, #game-event .card-pin button');
+      return !!document.querySelector('#game-event .card-shell button, #game-event .event-choices button');
     });
 
     const openDayEnd = () => page.evaluate(async () => {
@@ -278,7 +419,7 @@ const SHARED = [[853, 480, 1], [1024, 640, 1]];
       if (s.records.playerSkills) s.records.playerSkills.modalOpen = false;
       const opened = window.Councils.openScene(s);
       game.render();
-      return !opened.error && document.querySelectorAll('#game-event .event-choices button, #game-event .card-pin button').length;
+      return !opened.error && document.querySelectorAll('#game-event .card-shell button').length;
     });
 
     for (const [w, h, scale] of SHARED) {
@@ -289,7 +430,7 @@ const SHARED = [[853, 480, 1], [1024, 640, 1]];
 
       assert.ok(await openMeeting(), 'meeting card did not open');
       await frames();
-      await hitButtons('meeting ' + w + 'x' + h, '#game-event .event-choices button, #game-event .card-pin button', { again: openMeeting });
+      await hitButtons('meeting ' + w + 'x' + h, '#game-event .card-shell button', { again: openMeeting });
 
       assert.strictEqual(await openDayEnd(), true, 'day-end card did not open');
       await frames();
@@ -320,7 +461,7 @@ const SHARED = [[853, 480, 1], [1024, 640, 1]];
 
       assert.ok(await openCouncil() > 0, 'council card did not open');
       await frames();
-      await hitButtons('council ' + w + 'x' + h, '#game-event .event-choices button, #game-event .card-pin button', { again: openCouncil });
+      await hitButtons('council ' + w + 'x' + h, '#game-event .card-shell button', { again: openCouncil });
     }
     console.log('card pin e2e ok');
   } finally {

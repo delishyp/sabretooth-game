@@ -1164,6 +1164,81 @@
       if (!ul.children.length && !played) ul.append(el('li', '', t('game.report.quiet')));
       card.append(ul, btn('Continue', { g: 'dismissReport' }, { cls: 'primary' }));
     }
+    function isShellMain(btn) {
+      if (!btn || btn.tagName !== 'BUTTON') return false;
+      if (btn.closest('.talk-utility')) return false;
+      const g = btn.dataset.g || '';
+      if (g === 'save' || g === 'dismissReport' || g === 'summaryMenu' || g === 'perkLater' || g === 'tutorialOff' || g === 'tutorialDismiss') return true;
+      return false;
+    }
+    function applyCardShell(card) {
+      if (!card || card.dataset.shell === '1' || card.classList.contains('encounter-card')) return card;
+      card.dataset.shell = '1';
+      card.classList.add('card-shell');
+      const head = el('header', 'card-shell-head');
+      const body = el('div', 'card-shell-body');
+      body.tabIndex = 0;
+      body.dataset.scroll = 'card';
+      const foot = el('footer', 'card-shell-foot');
+      const title = card.querySelector('.event-title, h2');
+      if (title) head.append(title);
+      for (const node of [...card.querySelectorAll('.event-cast, .dialogue-heads')]) {
+        if (!head.contains(node)) head.append(node);
+      }
+      for (const btn of [...card.querySelectorAll('button')].filter(isShellMain)) foot.append(btn);
+      const util = card.querySelector('.talk-utility');
+      if (util) foot.append(util);
+      for (const node of [...card.querySelectorAll('.talk-utility, .event-choices, .bond-choices, .card-pin')]) {
+        if (!node.querySelector('button') && !node.textContent.trim()) node.remove();
+      }
+      for (const node of [...card.children]) body.append(node);
+      const copy = body.querySelector('.story-copy');
+      if (copy) {
+        const scroll = copy.querySelector('.event-scroll, .event-beat');
+        const meters = copy.querySelector('.relation-meters');
+        const gift = copy.querySelector('.gift-panel');
+        const trade = copy.querySelector('.trade-panel');
+        if (scroll) copy.append(scroll);
+        if (meters) copy.append(meters);
+        if (gift) copy.append(gift);
+        if (trade) copy.append(trade);
+      }
+      card.append(head, body, foot);
+      if (!head.childElementCount) head.hidden = true;
+      if (!foot.childElementCount) foot.hidden = true;
+      body.addEventListener('focusin', (ev) => {
+        const target = ev.target;
+        if (target && target.scrollIntoView) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
+      return card;
+    }
+    function measureShellTop() {
+      if (typeof getComputedStyle !== 'function') return;
+      const nodes = [document.querySelector('.shell-top'), document.querySelector('#game-hud'), document.querySelector('#goal-strip')];
+      let bottom = 72;
+      for (const node of nodes) {
+        if (!node) continue;
+        const style = getComputedStyle(node);
+        if (style.display === 'none' || style.visibility === 'hidden' || node.hidden) continue;
+        const box = node.getBoundingClientRect();
+        if (box.height > 2) bottom = Math.max(bottom, box.bottom);
+      }
+      const top = Math.ceil(bottom + 8) + 'px';
+      document.documentElement.style.setProperty('--shell-top', top);
+      document.documentElement.style.setProperty('--hud-clear', top);
+    }
+    function shellCards() {
+      const eventCard = document.querySelector('#game-event > .event-card, #game-event > .conversation-card');
+      if (eventCard) applyCardShell(eventCard);
+      const day = document.getElementById('day-end');
+      if (day && !day.hidden && day.childElementCount) applyCardShell(day);
+      const perk = document.getElementById('perk-modal');
+      if (perk) applyCardShell(perk);
+      const tip = document.getElementById('tutorial-card');
+      if (tip) applyCardShell(tip);
+      const actions = document.getElementById('game-actions');
+      if (actions && !actions.hidden && actions.childElementCount) applyCardShell(actions);
+    }
     function renderTalk() {
       const box = $('#game-event'); const view = E.talkView(s);
       const show = !!view;
@@ -1675,6 +1750,8 @@
       const land0 = document.getElementById('home-landscape');
       if (land0 && !(s && s.phase === 'encounter')) land0.src = homeLandscapeFile();
       renderChrome(); renderNav(); renderHud(); renderTutorial(); renderPanel(); renderRegion(); renderActions(); renderReport(); renderEvent(); renderPerkModal();
+      measureShellTop();
+      shellCards();
       if (typeof window !== 'undefined' && window.__placeHudClear) window.__placeHudClear();
       const spot = document.querySelector('.is-spotlight');
       keepOnePrimary(spot && spot.tagName === 'BUTTON' ? spot : null);
@@ -1840,7 +1917,10 @@
       );
       const margin = 12;
       const narrow = window.innerHeight <= 760;
-      const width = Math.max(180, Math.min(narrow ? 260 : 380, window.innerWidth * (narrow ? 0.28 : 0.32)));
+      const railNow = document.querySelector('#home-nav');
+      const railEdge = railNow ? railNow.getBoundingClientRect().right : 0;
+      const room = Math.max(180, window.innerWidth - railEdge - 24);
+      const width = Math.max(180, Math.min(narrow ? 260 : 380, window.innerWidth * (narrow ? 0.28 : 0.32), room));
       const pin = (prop, value) => card.style.setProperty(prop, value, 'important');
       pin('position', 'fixed');
       pin('transform', 'none');

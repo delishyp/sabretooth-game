@@ -2047,3 +2047,222 @@ html[data-modality="keys"] .crow.slider.focused .track,
   white-space: normal !important;
   box-sizing: border-box !important;
 }
+
+/* One card shell: capped header, one scrolling body, pinned Save and Continue. */
+.screen[data-screen="game"] #game-event:not([hidden]):has(.card-shell),
+.screen[data-screen="game"] #game-event:not([hidden]):has(.card-shell.has-beats),
+.screen[data-screen="game"] #game-event:not([hidden]):has(.card-shell.has-meet),
+.screen[data-screen="game"] #game-event:not([hidden]):has(.card-shell.is-council),
+.screen[data-screen="game"] #game-event:not([hidden]):has(.card-shell.conversation-card),
+html[data-choice-stack="1"] .screen[data-screen="game"] #game-event:not([hidden]):has(.card-shell) {
+  display: flex !important;
+  flex-direction: column !important;
+  top: var(--shell-top, 108px) !important;
+  bottom: 8px !important;
+  height: auto !important;
+  max-height: calc(100vh - var(--shell-top, 108px) - 8px) !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+.screen[data-screen="game"] #game-event .card-shell,
+#day-end.card-shell,
+.perk-modal.card-shell,
+.tutorial-card.card-shell,
+#game-actions.card-shell {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  height: 100% !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+.card-shell > .card-shell-head {
+  flex: 0 1 auto !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-height: 28% !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+.card-shell > .card-shell-head .event-title,
+.card-shell > .card-shell-head h2 {
+  flex: 1 1 160px !important;
+  min-width: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  margin: 0 !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+  overflow-wrap: anywhere !important;
+}
+.screen[data-screen="game"] #game-event .card-shell > .card-shell-head .event-cast,
+.screen[data-screen="game"] #game-event .card-shell > .card-shell-head .dialogue-heads,
+.screen[data-screen="game"] #game-event .card-shell > .card-shell-head .portrait-frame,
+#day-end.card-shell > .card-shell-head .event-cast,
+.tutorial-card.card-shell > .card-shell-head .event-cast {
+  flex: 0 1 auto !important;
+  width: auto !important;
+  max-width: 160px !important;
+  height: auto !important;
+  max-height: min(160px, 22vh) !important;
+  overflow: hidden !important;
+  position: static !important;
+}
+.screen[data-screen="game"] #game-event .card-shell > .card-shell-head .portrait-frame,
+.screen[data-screen="game"] #game-event .card-shell > .card-shell-head canvas,
+.screen[data-screen="game"] #game-event .card-shell > .card-shell-head img {
+  width: auto !important;
+  height: auto !important;
+  max-width: 160px !important;
+  max-height: min(160px, 22vh) !important;
+  object-fit: contain !important;
+}
+.card-shell > .card-shell-body {
+  flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 120px !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  box-sizing: border-box !important;
+}
+.screen[data-screen="game"] #game-event .card-shell.conversation-card:not(.encounter-card) .story-row,
+.screen[data-screen="game"] #game-event .card-shell .story-row,
+.screen[data-screen="game"] #game-event .card-shell .meet-row,
+.screen[data-screen="game"] #game-event .card-shell.conversation-card .story-copy,
+.screen[data-screen="game"] #game-event .card-shell .story-row .event-scroll,
+.screen[data-screen="game"] #game-event .card-shell .story-copy,
+.screen[data-screen="game"] #game-event .card-shell .event-scroll,
+.screen[data-screen="game"] #game-event .card-shell .event-beat,
+.screen[data-screen="game"] #game-event .card-shell .meet-mid,
+.screen[data-screen="game"] #game-event .card-shell .card-body {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 96px !important;
+  max-height: none !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  flex: 1 1 auto !important;
+  position: static !important;
+}
+.screen[data-screen="game"] #game-event .card-shell .event-choices,
+.screen[data-screen="game"] #game-event .card-shell .bond-choices,
+.screen[data-screen="game"] #game-event .card-shell .gift-panel,
+.screen[data-screen="game"] #game-event .card-shell .trade-panel,
+.screen[data-screen="game"] #game-event .card-shell .relation-meters {
+  position: static !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  flex: 0 0 auto !important;
+}
+.screen[data-screen="game"] #game-event .card-shell .story-copy,
+.screen[data-screen="game"] #game-event .card-shell .event-scroll,
+.screen[data-screen="game"] #game-event .card-shell .event-beat,
+.screen[data-screen="game"] #game-event .card-shell .meet-mid {
+  flex: 1 1 auto !important;
+  min-height: 96px !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+.screen[data-screen="game"] #game-event .card-shell.is-council .event-beat,
+.screen[data-screen="game"] #game-event .card-shell.has-beats .event-beat,
+.screen[data-screen="game"] #game-event .card-shell.is-council .meet-mid,
+.screen[data-screen="game"] #game-event .card-shell.has-beats .meet-mid {
+  min-height: 0 !important;
+  flex: 0 1 auto !important;
+  height: auto !important;
+}
+.screen[data-screen="game"] #game-event .card-shell .event-choices button,
+.screen[data-screen="game"] #game-event .card-shell .bond-choices button,
+.screen[data-screen="game"] #game-event .card-shell .trade-panel button,
+.card-shell > .card-shell-foot button {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  white-space: normal !important;
+  box-sizing: border-box !important;
+}
+.card-shell > .card-shell-foot {
+  flex: 0 0 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-height: 22% !important;
+  overflow: auto !important;
+  box-sizing: border-box !important;
+  position: relative !important;
+}
+#day-end.card-shell,
+.perk-modal.card-shell,
+.tutorial-card.card-shell,
+#game-actions.card-shell {
+  height: auto !important;
+  max-height: calc(100vh - var(--shell-top, 108px) - 16px) !important;
+}
+#day-end[hidden].card-shell,
+#game-actions[hidden].card-shell,
+#game-event[hidden] {
+  display: none !important;
+}
+#day-end.card-shell:not([hidden]) {
+  position: fixed !important;
+  top: var(--shell-top, 108px) !important;
+  left: 12px !important;
+  right: 12px !important;
+  bottom: auto !important;
+  width: auto !important;
+  transform: none !important;
+  max-height: calc(100vh - var(--shell-top, 108px) - 16px) !important;
+  z-index: 30 !important;
+  display: flex !important;
+}
+.tutorial-card.card-shell {
+  max-width: calc(100vw - 24px) !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+.screen[data-screen="summary"].active {
+  display: flex !important;
+  flex-direction: column !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+.screen[data-screen="summary"] #summary-body {
+  flex: 1 1 auto !important;
+  min-height: 96px !important;
+  overflow: auto !important;
+  min-width: 0 !important;
+}
+.screen[data-screen="summary"] > .row {
+  flex: 0 0 auto !important;
+}
+@media (max-width: 1099px) {
+  .card-shell > .card-shell-head {
+    flex-direction: column !important;
+  }
+}
