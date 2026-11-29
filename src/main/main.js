@@ -40,6 +40,7 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
+      additionalArguments: [`--sabretooth-packaged=${app.isPackaged ? '1' : '0'}`],
       autoplayPolicy: 'no-user-gesture-required'   // menu music fades in on launch (spec §7 Menu music)
     }
   });

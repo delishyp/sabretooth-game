@@ -250,6 +250,61 @@ async function diffBitmap(dataUrl, sex, coat) {
       const max = await diffBitmap(shot.src, sex, coat);
       assert.strictEqual(max, 0, 'reload ' + shot.role + ' max ' + max);
     }
+    await page.evaluate(() => window.__menuDebug.showTigerProof({ place: 'creator', sex: 'female', coat: 'tan' }));
+    const tigerLabel = await page.evaluate(() => {
+      const cap = document.getElementById('stand-in-art');
+      const row = document.querySelector('.look-chips .stand-in');
+      return { cap: !!(cap && cap.hidden), row: !!(row && row.hidden) };
+    });
+    assert.strictEqual(tigerLabel.cap, true, 'preview Stand-in art stays visible on a tiger');
+    assert.strictEqual(tigerLabel.row, true, 'picker Stand-in art stays visible on a tiger');
+    await page.evaluate(() => window.__menuDebug.creatorLook({ markings: 'spotted', coat: 'tan', staticArt: true }));
+    const otherLabel = await page.evaluate(() => {
+      const cap = document.getElementById('stand-in-art');
+      return !!(cap && !cap.hidden);
+    });
+    assert.strictEqual(otherLabel, true, 'Stand-in art hidden on a non-tiger coat');
+    await page.evaluate(() => window.__menuDebug.creatorLook({ markings: 'faintstripe', coat: 'tan', sex: 'female' }));
+    await page.waitForFunction(() => {
+      const node = document.querySelector('.pic-row .pic i');
+      return node && String(node.style.backgroundImage || '').indexOf('data:') >= 0;
+    }, null, { timeout: 20000 });
+
+    await page.evaluate(() => window.__menuDebug.showTigerProof({ place: 'dialogue', sex: 'female', coat: 'tan', npcCoat: 'black' }));
+    const moss = await page.evaluate(() => {
+      const g = window.__menuDebug.game();
+      const s = g.state;
+      const npcId = Object.keys(s.npcs)[0];
+      const n = s.npcs[npcId];
+      n.name = 'Mosslight';
+      n.genes = null;
+      n.look = { markings: 'faintstripe', sex: n.sex };
+      n.portraitId = 'cat-6e2d788dd48ff440';
+      s.phase = 'conversation';
+      s.pending = null;
+      if (!s.conversation) s.conversation = { schema: 1, slotDay: null, sequence: 0, ledger: [], pending: null, cats: {} };
+      s.conversation.pending = { catId: npcId, nodeId: 'opening', transcript: [], showingTerminal: false, presentation: null };
+      g.render();
+      return { npcId, sex: n.sex };
+    });
+    await page.waitForFunction(() => {
+      const frame = document.getElementById('event-head') && document.getElementById('event-head').parentElement;
+      if (!frame || frame.querySelector('img.headshot')) return false;
+      const img = frame.querySelector('img.portrait-bitmap');
+      return !!(img && !img.hidden && img.naturalWidth > 0);
+    }, null, { timeout: 20000 });
+    const mossArt = await page.evaluate(() => {
+      const frame = document.getElementById('event-head').parentElement;
+      const img = frame.querySelector('img.portrait-bitmap');
+      const s = window.__menuDebug.game().state;
+      const n = s.npcs[Object.keys(s.npcs)[0]];
+      return { src: img.src, genes: n.genes, markings: n.look && n.look.markings };
+    });
+    assert.strictEqual(mossArt.genes, null, 'Mosslight gained genes');
+    assert.strictEqual(mossArt.markings, 'faintstripe');
+    const mossMax = await diffBitmap(mossArt.src, moss.sex === 'male' ? 'male' : 'female', 'brown');
+    assert.strictEqual(mossMax, 0, 'Mosslight head ' + mossMax);
+
     if (fails.length) {
       console.error(fails.join('\n'));
       process.exitCode = 1;

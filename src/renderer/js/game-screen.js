@@ -83,10 +83,10 @@
   function paintedTiger(cat) {
     if (!cat || typeof Compositor === 'undefined' || !Compositor.tigerCoatName) return false;
     if (cat.genes && cat.genes.loci && Compositor.tigerCoatName(cat.genes)) return true;
-    const mark = cat.look && cat.look.markings;
-    const coat = (cat.look && cat.look.coat) || cat.coat;
-    if ((mark !== 'faintstripe' && mark !== 'tiger') || !coat) return false;
-    return !!Compositor.tigerCoatName({ loci: { marking: ['faintstripe', 'faintstripe'], coat: [coat, coat] } });
+    const mark = (cat.look && cat.look.markings) || cat.markings;
+    if (mark !== 'faintstripe' && mark !== 'tiger') return false;
+    const coat = (typeof window !== 'undefined' && window.__tigerCoatFor) ? window.__tigerCoatFor(cat) : ((cat.look && cat.look.coat) || cat.coat || 'tan');
+    return coat !== 'ash' && !!Compositor.tigerCoatName({ loci: { marking: ['faintstripe', 'faintstripe'], coat: [coat, coat] } });
   }
   function headshotImg(cat) {
     const img = document.createElement('img');

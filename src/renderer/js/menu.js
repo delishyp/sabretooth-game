@@ -575,7 +575,7 @@
   let creator = null;               // Creator model
   let pendingSetup = null;          // {style, difficulty, sandboxOptions?} from Begin
   let starting = false;             // guards a double Start
-  const preview = { token: 0, key: null, ms: null, drawn: [], skipped: [], pose: null, poses: new Map(), tints: new Map(), plates: new Map(), bodies: new Map(), tigerPlates: new Map(), log: [], preloadMs: null };
+  const preview = { token: 0, key: null, ms: null, drawn: [], skipped: [], pose: null, poses: new Map(), tints: new Map(), plates: new Map(), bodies: new Map(), tigerPlates: new Map(), tigerThumbs: new Map(), log: [], preloadMs: null, lastPreviewAt: 0 };
   const PREVIEW_SCALE = 0.5;
   const creatorNames = () => (copy.creator && copy.creator.defaultNames) || [];
   const device = () => document.body.dataset.device || 'keyboard';
@@ -735,6 +735,59 @@
     if (look.geneNote) wrap.append(el('p', 'appearance-gentle', traitHint(look.geneNote)));
     return wrap;
   }
+  function coatFromArtLabel(label) {
+    const raw = String(label || '').toLowerCase();
+    const paren = raw.match(/\(([^)]+)\)/);
+    const blob = paren ? paren[1] : raw;
+    if (/black/.test(blob) || /donor/.test(raw)) return 'black';
+    if (/gray|grey/.test(blob)) return 'gray';
+    if (/sandy|orange|gold/.test(blob)) return 'sandy';
+    if (/tan|golden|cream|pale|white/.test(blob)) return 'tan';
+    if (/brown/.test(blob)) return 'brown';
+    return null;
+  }
+  function portraitLabel(id, sex) {
+    if (!id || !window.PortraitView || !portraitReg) return '';
+    const entry = window.PortraitView.entryFor(portraitReg, id, sex || 'female');
+    return (entry && entry.sourceLabel) || '';
+  }
+  /** Painted coat for a faintstripe cat. World-gen look wins; a portrait label fills a missing coat. Rendering only. */
+  function tigerCoatFor(cat) {
+    const lookCoat = (cat && cat.look && cat.look.coat) || (cat && cat.coat);
+    if (lookCoat && lookCoat !== 'ash' && window.Compositor && Compositor.tigerCoatName({ loci: { marking: ['faintstripe', 'faintstripe'], coat: [lookCoat, lookCoat] } })) return lookCoat;
+    return coatFromArtLabel(portraitLabel(cat && cat.portraitId, cat && cat.sex)) || 'tan';
+  }
+  window.__tigerCoatFor = tigerCoatFor;
+  function scheduleTigerThumbs() {
+    if (preview.thumbTimer) return;
+    preview.thumbTimer = setTimeout(() => { preview.thumbTimer = 0; fillTigerThumb(); }, 250);
+  }
+  async function fillTigerThumb() {
+    if (!creator || creator.markings !== 'faintstripe' || performance.now() - preview.lastPreviewAt < 120) {
+      if (creator && creator.markings === 'faintstripe') scheduleTigerThumbs();
+      return;
+    }
+    const swatch = [...document.querySelectorAll('.pic-row .pic i')].find((node) => node.dataset.tigerThumb && !preview.tigerThumbs.get(node.dataset.tigerThumb));
+    if (!swatch) return;
+    const key = swatch.dataset.tigerThumb;
+    const [sex, coat] = key.split('|');
+    try {
+      const genes = Creator.genesFor({ sex, coat, markings: 'faintstripe', eyes: 'amber', oddEyes: 'off', eyeRight: null, traits: { ...Creator.PRESETS.balanced } });
+      const a = await poseAssets(PortraitView.sharedPose(portraitReg));
+      const off = document.createElement('canvas');
+      await Compositor.compose(a.manifest, genes, Object.assign({}, composeOpts(a, off), { sex, lifeStage: 'adult' }));
+      if (preview.tigerPlates && !preview.tigerPlates.has(key)) preview.tigerPlates.set(key, { url: off.toDataURL('image/png'), full: off, drawn: ['tiger-stack'], skipped: [], pose: a.pose });
+      const thumb = document.createElement('canvas');
+      thumb.width = 96; thumb.height = 72;
+      thumb.getContext('2d').drawImage(off, 0, 0, 96, 72);
+      const url = thumb.toDataURL('image/png');
+      preview.tigerThumbs.set(key, url);
+      document.querySelectorAll('.pic-row .pic i').forEach((node) => {
+        if (node.dataset.tigerThumb === key) node.style.backgroundImage = `url("${url}")`;
+      });
+    } catch (e) { /* the chip stays blank rather than falling back to the still */ }
+    if ([...document.querySelectorAll('.pic-row .pic i')].some((node) => node.dataset.tigerThumb && !preview.tigerThumbs.get(node.dataset.tigerThumb))) scheduleTigerThumbs();
+  }
   function paintLookChips() {
     const panel = $('#creator-panel');
     if (!panel) return;
@@ -745,27 +798,22 @@
     const label = (text) => { const p = el('div', 'label', text); p.style.fontSize = '18px'; p.style.fontWeight = '700'; return p; };
     const row = el('div', 'chip-row pic-row');
     const ids = (creator.portraitIds || []).slice(0, 3);
-    const pictureCoat = (id) => {
-      const entry = window.PortraitView && portraitReg ? window.PortraitView.entryFor(portraitReg, id) : null;
-      const label = String((entry && entry.sourceLabel) || '').toLowerCase();
-      const paren = label.match(/\(([^)]+)\)/);
-      const blob = paren ? paren[1] : label;
-      let name = 'Brown';
-      if (/black/.test(blob) || /donor/.test(label)) name = 'Black';
-      else if (/gray|grey/.test(blob)) name = 'Gray';
-      else if (/sandy|orange|gold/.test(blob)) name = 'Sandy';
-      else if (/tan|golden|cream|pale|white/.test(blob)) name = 'Tan';
-      else if (/brown/.test(blob)) name = 'Brown';
-      if (name === 'Pale') name = 'Tan';
-      return name;
-    };
+    const pictureCoat = (id) => coatFromArtLabel(portraitLabel(id)) || 'brown';
+    const tigerChips = creator.markings === 'faintstripe' && creator.coat !== 'ash';
     ids.forEach((id) => {
       const b = el('button', 'pic' + (creator.portraitId === id ? ' is-on' : ''));
       b.type = 'button';
       const swatch = el('i', '');
-      const file = '../../assets/portraits/cats/' + id + '.png';
-      swatch.style.backgroundImage = `url("${file}")`;
-      b.append(swatch, document.createTextNode(pictureCoat(id)));
+      const coatName = pictureCoat(id);
+      if (tigerChips) {
+        const key = creator.sex + '|' + coatName;
+        const cached = preview.tigerThumbs.get(key);
+        swatch.style.backgroundImage = cached ? `url("${cached}")` : 'none';
+        swatch.dataset.tigerThumb = key;
+      } else {
+        swatch.style.backgroundImage = `url("../../assets/portraits/cats/${id}.png")`;
+      }
+      b.append(swatch, document.createTextNode(coatName[0].toUpperCase() + coatName.slice(1)));
       b.addEventListener('click', (ev) => {
         ev.stopPropagation();
         creator = Creator.coerceLook({ ...creator, portraitId: id });
@@ -800,8 +848,11 @@
       });
       buildRow.append(b);
     }
-    box.append(label('Picture'), el('p', 'stand-in', 'Stand-in art'), row, label('Sex'), sexRow, label('Coat'), coatRow, label('Build'), buildRow, el('p', 'muted', 'Changes how the story describes your cat.'));
+    const stand = el('p', 'stand-in', 'Stand-in art');
+    stand.hidden = tigerChips;
+    box.append(label('Picture'), stand, row, label('Sex'), sexRow, label('Coat'), coatRow, label('Build'), buildRow, el('p', 'muted', 'Changes how the story describes your cat.'));
     panel.append(box);
+    if (tigerChips) scheduleTigerThumbs();
   }
   function setLook(key, value) {
     let guard = 0;
@@ -912,6 +963,10 @@
       cap.textContent = 'Stand-in art';
       preview.append(cap);
     }
+    const tigerNow = !!(window.Compositor && Compositor.tigerCoatName && Compositor.tigerCoatName(Creator.genesFor(c)));
+    const previewCap = document.getElementById('stand-in-art');
+    if (previewCap) previewCap.hidden = tigerNow;
+    document.querySelectorAll('.stand-in').forEach((node) => { node.hidden = tigerNow; });
     const nm = Creator.normalizeName(c.name) || t('run.defaultCatName');
     const expand = $('#creator-expand'); if (expand) expand.dataset.name = nm;
     $('#creator-canvas').setAttribute('aria-label', t('creator.preview.alt', { catName: nm, sex: optLabel('sex', c.sex).toLowerCase(),
@@ -1017,7 +1072,8 @@
           cv._bitmapUrl = cached.url;
           cv.dataset.portraitMode = 'full';
           cv._portraitId = null; cv.dataset.runtime = '1'; cv.dataset.portraitId = ''; cv.dataset.artGap = '0';
-          Object.assign(preview, { ms: performance.now() - t0, drawn: cached.drawn, skipped: cached.skipped, pose: cached.pose, rendered: key });
+          preview.lastPreviewAt = performance.now();
+        Object.assign(preview, { ms: performance.now() - t0, drawn: cached.drawn, skipped: cached.skipped, pose: cached.pose, rendered: key });
           preview.log.push({ key, ms: preview.ms });
           return;
         }
@@ -1029,6 +1085,7 @@
         cv.dataset.portraitMode = 'full';
         cv._portraitId = null; cv.dataset.runtime = '1'; cv.dataset.portraitId = ''; cv.dataset.artGap = '0';
         preview.tigerPlates.set(plateKey, { url: cv._bitmapUrl, full: cv._full, drawn: res.drawn, skipped: res.skipped, pose: a.pose });
+        preview.lastPreviewAt = performance.now();
         Object.assign(preview, { ms: performance.now() - t0, drawn: res.drawn, skipped: res.skipped, pose: a.pose, rendered: key });
         preview.log.push({ key, ms: preview.ms });
         return;
@@ -1329,7 +1386,15 @@
   function composeGenes(spec) {
     if (spec && spec.genes && spec.genes.loci) return spec.genes;
     const look = { ...((spec && spec.look) || {}), sex: (spec && spec.sex) || (spec && spec.look && spec.look.sex) || 'female' };
+    const mark = look.markings || (spec && spec.markings);
+    if ((mark === 'faintstripe' || mark === 'tiger') && (!look.coat || look.coat === 'ash')) {
+      look.markings = 'faintstripe';
+      look.coat = tigerCoatFor(spec);
+    }
     if (!look.traits) look.traits = (spec && spec.personality) || { ...Creator.PRESETS.balanced };
+    if (!look.coat) look.coat = 'tan';
+    if (!look.markings) look.markings = 'none';
+    if (!look.eyes) look.eyes = 'amber';
     return Creator.genesFor(look);
   }
   async function paintPortrait(spec, canvas, opts = {}) {
@@ -1622,7 +1687,7 @@
     }
   });
 
-  // Dev hook used by `--screenshots`; harmless in production.
+  // Dev hook used by `--screenshots`. showTigerProof stays off a packaged build.
   window.__menuDebug = {
     music: () => music.debug(),
     menuLock: () => copy.menuLock,
@@ -1797,6 +1862,7 @@
       show(s);
     }
   };
+  if (window.sabretooth && window.sabretooth.packaged) delete window.__menuDebug.showTigerProof;
 
   // ---------- boot ----------
   applyArt(); applyLive(); pickTagline();
