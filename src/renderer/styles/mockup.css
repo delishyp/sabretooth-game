@@ -675,9 +675,17 @@ html[data-choice-stack="1"] .screen[data-screen="game"] .event-choices { grid-te
   overflow: auto !important;
 }
 .screen[data-screen="game"] #game-event .conversation-card:not(.encounter-card) .story-row {
-  display: grid !important;
-  grid-template-columns: 180px minmax(0, 1fr) minmax(260px, 1fr) 180px !important;
-  align-items: center !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex: 1 1 auto !important;
+  grid-template-columns: none !important;
+  align-items: stretch !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  width: 100% !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
 }
 .screen[data-screen="game"] #game-event .story-row .event-cast-name {
   white-space: normal !important;
@@ -1843,4 +1851,199 @@ html[data-modality="keys"] .crow.slider.focused .track,
     font-size: 18px !important;
     line-height: 1.1 !important;
   }
+}
+
+/* N-13: a card is a column. Its body scrolls. The bottom action stays pinned and is never clipped. */
+.screen[data-screen="game"] #game-event:has(.conversation-card):not(:has(.encounter-card)),
+.screen[data-screen="game"] #game-event:has(.has-beats):not(:has(.encounter-card)):not(:has(.is-council)),
+.screen[data-screen="game"] #game-event:has(.has-meet):not(:has(.encounter-card)):not(:has(.is-council)) {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+.screen[data-screen="game"] #game-event > .conversation-card:not(.encounter-card),
+.screen[data-screen="game"] #game-event > .event-card:not(.encounter-card):not(.is-council):not(.has-beats):not(.has-meet) {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+  grid-template-columns: none !important;
+  align-items: stretch !important;
+}
+.screen[data-screen="game"] #game-event .bond-card > .card-body {
+  display: flex !important;
+  flex-direction: column !important;
+}
+.screen[data-screen="game"] #game-event .card-body,
+.screen[data-screen="game"] #game-event > .event-card:not(.encounter-card) > .event-scroll,
+.screen[data-screen="game"] #game-event > .event-card:not(.encounter-card) > .event-beat {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  width: 100% !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+.screen[data-screen="game"] #game-event .conversation-card:not(.encounter-card) .story-copy,
+.screen[data-screen="game"] #game-event .conversation-card:not(.encounter-card) .event-scroll,
+.screen[data-screen="game"] #game-event .conversation-card:not(.encounter-card) .relation-meters,
+.screen[data-screen="game"] #game-event .card-body .event-beat {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow-wrap: break-word !important;
+  white-space: normal !important;
+}
+.screen[data-screen="game"] #game-event .card-pin,
+.screen[data-screen="game"] #game-event > .event-card:not(.encounter-card) > .event-choices,
+.screen[data-screen="game"] #game-event > .event-card:not(.encounter-card) > .bond-choices,
+.screen[data-screen="game"] #game-event > .event-card:not(.encounter-card) > .talk-utility,
+.screen[data-screen="game"] #game-event .conversation-card:not(.encounter-card) > .talk-utility {
+  flex: 0 0 auto !important;
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  align-content: start !important;
+  justify-content: start !important;
+  overflow: visible !important;
+  z-index: 4 !important;
+}
+.screen[data-screen="game"] #game-event .card-pin button,
+.screen[data-screen="game"] #game-event > .event-card:not(.encounter-card) > .event-choices button,
+.screen[data-screen="game"] #game-event > .event-card:not(.encounter-card) > .bond-choices button,
+.screen[data-screen="game"] #game-event .bond-card .bond-choices button {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  white-space: normal !important;
+  box-sizing: border-box !important;
+}
+.screen[data-screen="summary"].active {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  padding: 16px !important;
+}
+.screen[data-screen="summary"] #summary-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+.screen[data-screen="summary"] > .row {
+  flex: 0 0 auto !important;
+  width: 100% !important;
+}
+.screen[data-screen="summary"] > .row button {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+#day-end:not([hidden]) {
+  display: flex !important;
+  flex-direction: column !important;
+  width: min(520px, calc(100vw - 24px)) !important;
+  max-height: min(70vh, calc(100vh - var(--hud-clear, 120px) - 16px)) !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+#day-end[hidden] { display: none !important; }
+#day-end ul {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  margin: 0 !important;
+}
+#day-end .primary {
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+.screen[data-screen="game"] #game-actions button {
+  max-width: 100% !important;
+  white-space: normal !important;
+  box-sizing: border-box !important;
+}
+.perk-modal {
+  display: flex !important;
+  flex-direction: column !important;
+  left: 12px !important;
+  right: 12px !important;
+  top: var(--hud-clear, 80px) !important;
+  max-height: calc(100vh - var(--hud-clear, 80px) - 16px) !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+.perk-modal .perk-cards {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+.perk-modal .perk-later {
+  flex: 0 0 auto !important;
+  width: 100% !important;
+}
+@media (max-width: 1099px) {
+  .screen[data-screen="game"] #game-event .conversation-card:not(.encounter-card) .story-row {
+    display: flex !important;
+    flex-direction: column !important;
+    grid-template-columns: none !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+  .screen[data-screen="game"] #game-event .conversation-card:not(.encounter-card) .story-row > .event-cast,
+  .screen[data-screen="game"] #game-event .meet-row > .event-cast {
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+  .screen[data-screen="game"] #game-event .conversation-card:not(.encounter-card) .relation-meters,
+  .screen[data-screen="game"] #game-event .meet-row .relation-meters {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+}
+.screen[data-mode="book"] #home-panel,
+.screen[data-screen="game"][data-mode="book"] .home-dock {
+  min-height: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+.council-screen {
+  display: flex !important;
+  flex-direction: column !important;
+  min-width: 0 !important;
+  width: 100% !important;
+}
+.council-screen button {
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  white-space: normal !important;
+  box-sizing: border-box !important;
 }

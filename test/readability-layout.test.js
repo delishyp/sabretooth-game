@@ -26,8 +26,9 @@ test('the talk log is capped so choices stay on the card', () => {
   assert.match(css, /\.conversation-card \.event-choices \{[^}]*flex:\s*0 0 auto/);
   const screen = fs.readFileSync(path.join(__dirname, '../src/renderer/js/game-screen.js'), 'utf8');
   const talkFn = screen.slice(screen.indexOf('function renderTalk'), screen.indexOf('function renderFord'));
-  assert.ok(talkFn.includes("el('div', 'story-row')"), 'dialogue uses the bottom story row');
-  assert.ok(talkFn.includes('row.append(copy, ch, playerCast)'), 'choices sit beside the narration');
+  assert.ok(talkFn.includes("el('div', 'story-row card-body')"), 'dialogue keeps a scrolling story row');
+  assert.ok(talkFn.includes('card.append(row, ch, util)'), 'choices stay pinned under the story');
+  assert.ok(!talkFn.includes('row.append(copy, ch, playerCast)'), 'choices are not inside the scrolling row');
   assert.ok(!talkFn.includes('scroll.append(ch)'));
 });
 

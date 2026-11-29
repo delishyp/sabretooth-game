@@ -1170,11 +1170,6 @@
       box.hidden = !show; $('#game-main').classList.toggle('dimmed', show);
       if (!show) return;
       box.textContent = '';
-      const pinStyle = (node, prop, value) => {
-        if (!node || !node.style) return;
-        if (typeof node.style.setProperty === 'function') node.style.setProperty(prop, value, 'important');
-        else node.style[prop] = value;
-      };
       usePlate('dialogue');
       const card = el('div', 'event-card conversation-card'); card.dataset.node = view.nodeId; card.dataset.cat = view.catId; box.append(card);
       const npc = s.npcs[view.catId];
@@ -1204,43 +1199,17 @@
       for (const line of view.lines) {
         scroll.append(el('p', logClass(line, s.cat), speechLine(line)));
       }
-      pinStyle(scroll, 'height', '120px');
-      pinStyle(scroll, 'min-height', '120px');
-      pinStyle(scroll, 'max-height', '120px');
-      pinStyle(scroll, 'overflow', 'auto');
-      const ch = el('div', 'event-choices');
+      const ch = el('div', 'event-choices card-pin');
       if (view.terminal) ch.append(btn(t('game.event.continue'), { g: 'continue' }, { cls: 'primary' }));
       else for (const c of view.choices) ch.append(btn(c.pause ? t('talk.pause') : c.label, { g: 'choose', choice: c.id, node: view.nodeId, instance: view.instanceId }, { disabled: !!c.disabled, title: c.disabled ? 'Not enough Energy, Hunger, or Thirst.' : '' }));
-      const util = el('div', 'talk-utility');
+      const util = el('div', 'talk-utility card-pin');
       util.append(btn(t('game.action.save'), { g: 'save' }, { cls: 'talk-save' }));
       const copy = el('div', 'story-copy');
       copy.append(meters, scroll, costNote());
-      const row = el('div', 'story-row');
-      const pin = (node) => {
-        pinStyle(node, 'width', '180px');
-        pinStyle(node, 'max-width', '180px');
-        pinStyle(node, 'overflow', 'hidden');
-        pinStyle(node, 'position', 'static');
-      };
-      pin(npcCast);
-      pin(playerCast);
-      pinStyle(row, 'display', 'grid');
-      pinStyle(row, 'grid-template-columns', '180px minmax(0, 1fr) minmax(280px, 1fr) 180px');
-      pinStyle(row, 'align-items', 'center');
-      pinStyle(row, 'gap', '12px');
-      pinStyle(row, 'width', '100%');
+      const row = el('div', 'story-row card-body');
       if (npcCast) row.append(npcCast);
-      row.append(copy, ch, playerCast);
-      pinStyle(card, 'position', 'relative');
-      pinStyle(card, 'display', 'block');
-      pinStyle(card, 'width', '100%');
-      pinStyle(card, 'max-width', 'none');
-      pinStyle(util, 'position', 'absolute');
-      pinStyle(util, 'top', '8px');
-      pinStyle(util, 'left', '200px');
-      pinStyle(util, 'right', 'auto');
-      pinStyle(util, 'z-index', '40');
-      card.append(row, util);
+      row.append(copy, playerCast);
+      card.append(row, ch, util);
       appendTradeGift(copy, npc);
     }
     function questCopy(id, vars) {
@@ -1294,12 +1263,12 @@
       box.textContent = '';
       const card = el('div', 'event-card conversation-card'); card.dataset.node = view.node; box.append(card);
       appendSpeakerHead(card, s.npcs[view.speakerId], (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
-      const scroll = el('div', 'event-scroll');
+      const scroll = el('div', 'event-scroll card-body');
       for (const line of view.lines || []) {
         scroll.append(el('p', logClass(line, s.cat), speechLine(line)));
       }
       card.append(scroll);
-      const ch = el('div', 'event-choices');
+      const ch = el('div', 'event-choices card-pin');
       if (view.node === 'answered') ch.append(btn(t('game.event.continue'), { g: 'continue' }, { cls: 'primary' }));
       else for (const c of view.choices) ch.append(btn(c.label, { g: 'fordChoose', choice: c.id }));
       card.append(ch);
@@ -1316,14 +1285,14 @@
       const card = el('div', 'event-card conversation-card'); card.dataset.node = view.node; card.dataset.cat = view.guardId; box.append(card);
       const guard = s.npcs[view.speakerId || view.guardId];
       appendSpeakerHead(card, guard, (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
-      const scroll = el('div', 'event-scroll');
+      const scroll = el('div', 'event-scroll card-body');
       const lines = view.lines || [];
       if (!lines.length) scroll.append(el('p', 'event-text say tone-npc', view.guardName + ': ' + view.title));
       for (const line of lines) {
         scroll.append(el('p', logClass(line, s.cat), speechLine(line)));
       }
       card.append(scroll);
-      const ch = el('div', 'event-choices');
+      const ch = el('div', 'event-choices card-pin');
       if (view.node === 'done' || view.node === 'review_pending' || view.node === 'unrelated') ch.append(btn(t('game.event.continue'), { g: 'continue' }, { cls: 'primary' }));
       else for (const c of view.choices) ch.append(btn(c.label, { g: 'borderChoose', choice: c.id }));
       card.append(ch);
@@ -1440,14 +1409,15 @@
       card.dataset.event = p.eventId || '';
       card.dataset.variant = p.variant || '';
       box.append(card);
+      const body = el('div', 'card-body');
       if (p.showPortrait && p.catId && s.npcs[p.catId]) {
         const npc = s.npcs[p.catId];
-        const cv = appendSpeakerHead(card, npc, (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
+        const cv = appendSpeakerHead(body, npc, (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
         const who = cv && cv.parentNode && cv.parentNode.parentNode;
         if (who) who.append(btn(t('portrait.expand'), { g: 'expandCat', source: 'event-head', name: npc.name }, { cls: 'portrait-expand' }));
-        card.append(relationMeters(npc.id));
+        body.append(relationMeters(npc.id));
       }
-      card.append(el('h2', 'event-title', p.heading || 'Bond'));
+      body.append(el('h2', 'event-title', p.heading || 'Bond'));
       const beatList = E.sceneBeats(s);
       if (beatList) {
         const idx = Math.min(p.beatIndex || 0, beatList.length - 1);
@@ -1455,9 +1425,9 @@
         const prose = el('div', 'event-beat scene-log');
         if (SceneLog) SceneLog.append(prose, shown, { catId: p.catId, playerId: s.cat && s.cat.catId, playerName: s.cat && s.cat.name });
         else prose.append(el('p', logClass(shown, s.cat), speechLine(shown)));
-        card.append(prose);
+        body.append(prose);
         const last = idx >= beatList.length - 1;
-        const ch = el('div', 'bond-choices');
+        const ch = el('div', 'bond-choices card-pin');
         ch.dataset.group = p.group || 'bond';
         if (s.phase === 'eventResult' || !last) {
           ch.append(btn(s.phase === 'event' && !last ? 'Continue' : t('game.event.continue'), { g: s.phase === 'event' && !last ? 'advanceBeat' : 'continue' }, { cls: 'primary' }));
@@ -1467,8 +1437,8 @@
           b.dataset.group = c.group || 'bond';
           ch.append(b);
         }
-        if (s.phase === 'eventResult' && p.summary) card.append(el('p', 'event-text result', p.summary));
-        card.append(ch);
+        if (s.phase === 'eventResult' && p.summary) body.append(el('p', 'event-text result', p.summary));
+        card.append(body, ch);
         return;
       }
       const scroll = el('div', 'event-scroll');
@@ -1477,8 +1447,8 @@
         scroll.append(el('p', logClass(line, s.cat), speechLine(line)));
       }
       if (s.phase === 'eventResult' && p.summary) scroll.append(el('p', 'event-text result', p.summary));
-      card.append(scroll);
-      const ch = el('div', 'bond-choices');
+      body.append(scroll);
+      const ch = el('div', 'bond-choices card-pin');
       ch.dataset.group = p.group || 'bond';
       ch.setAttribute('aria-label', p.heading || 'Bond choices');
       if (s.phase === 'eventResult' || !(p.choices || []).length) ch.append(btn(t('game.event.continue'), { g: 'continue' }, { cls: 'primary' }));
@@ -1487,7 +1457,7 @@
         b.dataset.group = c.group || 'bond';
         ch.append(b);
       }
-      card.append(ch);
+      card.append(body, ch);
     }
     function meetCast(cat, player) {
       const cast = el('div', 'event-cast' + (player ? ' is-player' : ' is-speaker'));
