@@ -575,7 +575,7 @@
   let creator = null;               // Creator model
   let pendingSetup = null;          // {style, difficulty, sandboxOptions?} from Begin
   let starting = false;             // guards a double Start
-  const preview = { token: 0, key: null, ms: null, drawn: [], skipped: [], pose: null, poses: new Map(), tints: new Map(), plates: new Map(), bodies: new Map(), log: [], preloadMs: null };
+  const preview = { token: 0, key: null, ms: null, drawn: [], skipped: [], pose: null, poses: new Map(), tints: new Map(), plates: new Map(), bodies: new Map(), tigerPlates: new Map(), log: [], preloadMs: null };
   const PREVIEW_SCALE = 0.5;
   const creatorNames = () => (copy.creator && copy.creator.defaultNames) || [];
   const device = () => document.body.dataset.device || 'keyboard';
@@ -1004,6 +1004,23 @@
     try {
       const tigerGenes = Creator.genesFor(c);
       if (Compositor.tigerCoatName(tigerGenes)) {
+        // The painted stack's eyes are the frozen layer, so a sex|coat plate is reused when only the eye allele changes.
+        const plateKey = c.sex + '|' + c.coat;
+        const cached = preview.tigerPlates.get(plateKey);
+        if (cached) {
+          const img = portraitBitmap(cv);
+          img.src = cached.url;
+          img.hidden = false;
+          img.dataset.portraitMode = 'full';
+          cv.hidden = true;
+          cv._full = cached.full;
+          cv._bitmapUrl = cached.url;
+          cv.dataset.portraitMode = 'full';
+          cv._portraitId = null; cv.dataset.runtime = '1'; cv.dataset.portraitId = ''; cv.dataset.artGap = '0';
+          Object.assign(preview, { ms: performance.now() - t0, drawn: cached.drawn, skipped: cached.skipped, pose: cached.pose, rendered: key });
+          preview.log.push({ key, ms: preview.ms });
+          return;
+        }
         const a = await poseAssets(PortraitView.sharedPose(portraitReg));
         const off = document.createElement('canvas');
         const res = await Compositor.compose(a.manifest, tigerGenes, Object.assign({}, composeOpts(a, off), { sex: c.sex, lifeStage: 'adult' }));
@@ -1011,6 +1028,7 @@
         showPortraitBitmap(cv, off, 'full');
         cv.dataset.portraitMode = 'full';
         cv._portraitId = null; cv.dataset.runtime = '1'; cv.dataset.portraitId = ''; cv.dataset.artGap = '0';
+        preview.tigerPlates.set(plateKey, { url: cv._bitmapUrl, full: cv._full, drawn: res.drawn, skipped: res.skipped, pose: a.pose });
         Object.assign(preview, { ms: performance.now() - t0, drawn: res.drawn, skipped: res.skipped, pose: a.pose, rendered: key });
         preview.log.push({ key, ms: preview.ms });
         return;
@@ -1385,7 +1403,7 @@
       canvas.dataset.artGap = '0';
       canvas._full = off;
       canvas._portraitId = shownId;
-      canvas.dataset.portraitId = shownId && shownId !== 'composed' ? shownId : '';
+      canvas.dataset.portraitId = shownId && shownId !== 'composed' ? shownId : ((spec && spec.portraitId) || '');
       canvas.dataset.runtime = runtime ? '1' : '0';
       const placeMode = Modes && opts.place ? Modes.modeFor(opts.place) : null;
       const mode = placeMode === 'headshot' || opts.frame === 'head' || opts.mode === 'headshot' ? 'headshot' : 'full';

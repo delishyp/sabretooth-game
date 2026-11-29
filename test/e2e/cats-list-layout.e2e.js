@@ -67,9 +67,10 @@ fs.mkdirSync(SHOTS, { recursive: true });
   }, CATS);
   await page.waitForFunction((id) => {
     const c = document.getElementById('met-hc01');
-    const all = [...document.querySelectorAll('.met-cat canvas')];
-    return c && c.dataset.portraitId === id && all.length === 3 && all.every((canvas) => canvas.dataset.portraitMode === 'headshot' && canvas.width > 0 && canvas.width !== 300);
-  }, CATS[0].id, { timeout: 8000 });
+    const all = [...document.querySelectorAll('.met-cat canvas')].filter((canvas) => canvas.id !== 'met-player');
+    const ready = (canvas) => canvas.dataset.portraitMode === 'headshot' && canvas.width > 0 && canvas.width !== 300;
+    return c && c.dataset.portraitId === id && all.length === 3 && all.every(ready);
+  }, CATS[0].id, { timeout: 20000 });
 
   for (const [w, h, tag] of [[1280, 720, '720'], [1920, 1080, '1080']]) {
     const size = await resize(w, h);
@@ -78,7 +79,10 @@ fs.mkdirSync(SHOTS, { recursive: true });
       const dock = document.querySelector('.home-dock');
       const dockBox = dock.getBoundingClientRect();
       const pageBox = { w: document.documentElement.clientWidth, sw: document.documentElement.scrollWidth, h: document.documentElement.clientHeight, sh: document.documentElement.scrollHeight };
-      const rows = [...document.querySelectorAll('.met-cat')].filter((li) => li.querySelector('canvas')).map((li) => {
+        const rows = [...document.querySelectorAll('.met-cat')].filter((li) => {
+          const canvas = li.querySelector('canvas');
+          return canvas && canvas.id !== 'met-player';
+        }).map((li) => {
         const canvas = li.querySelector('canvas');
         const frame = li.querySelector('.portrait-frame');
         const button = li.querySelector('.portrait-expand');

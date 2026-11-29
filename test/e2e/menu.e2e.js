@@ -367,7 +367,7 @@ const waitState = (page, state) => page.waitForFunction((s) => window.__menuDebu
         await press(page, 'ArrowRight'); const m2 = await model(page);
         assert.notStrictEqual(m2.sex, m.sex); assert.deepStrictEqual({ coat: m2.coat, markings: m2.markings, eyes: m2.eyes }, look);   // check 2
         await page.waitForFunction((sx) => (window.__menuDebug.creator().preview.rendered || '').startsWith(sx + '|'), m2.sex, { timeout: 2000 });
-        await press(page, 'ArrowDown', 'ArrowRight');                                  // Picture cycles; coat stays stored
+        await press(page, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight');       // coat, markings, then the picture; coat stays stored
         const pictured = await model(page);
         assert.notStrictEqual(pictured.portraitId, m2.portraitId);
         assert.strictEqual(pictured.coat, look.coat);
