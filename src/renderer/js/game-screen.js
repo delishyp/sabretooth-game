@@ -1481,7 +1481,8 @@
       const shown = (typeof Beats !== 'undefined' ? Beats : E.beats).line(beat, E.beatContext(s));
       usePlate('dialogue');
       const npc = headForBeats(s, beats);
-      const row = el('div', 'meet-row');
+      const breeding = !!(s.pending && s.pending.breeding);
+      const row = el('div', breeding ? 'meet-row card-body' : 'meet-row');
       row.append(meetCast(s.cat, true));
       const mid = el('div', 'meet-mid');
       const title = card.querySelector('.event-title');
@@ -1492,7 +1493,7 @@
       mid.append(prose);
       if (s.pending.reply) mid.append(el('p', 'event-text say tone-npc', s.pending.reply));
       const last = idx >= beats.length - 1;
-      const ch = el('div', 'event-choices');
+      const ch = el('div', breeding ? 'event-choices card-pin' : 'event-choices');
       if (s.phase === 'eventResult') ch.append(btn(t('game.event.continue'), { g: 'continue' }, { cls: 'primary' }));
       else if (!last) ch.append(btn('Continue', { g: 'advanceBeat' }, { cls: 'primary' }));
       else if (!(choices || []).length) ch.append(btn(t('game.event.continue'), { g: 'advanceBeat' }, { cls: 'primary' }));
@@ -1500,10 +1501,16 @@
         const kind = s.pending.lone ? 'sceneChoose' : 'choose';
         ch.append(btn(c.id === 'continue' ? t('game.event.continue') : shownCopy(c.label), { g: kind, choice: c.id }));
       }
-      mid.append(ch);
-      row.append(mid);
-      if (npc) appendSpeakerHead(row, npc, (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
-      card.append(row);
+      if (breeding) {
+        row.append(mid);
+        if (npc) appendSpeakerHead(row, npc, (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
+        card.append(row, ch);
+      } else {
+        mid.append(ch);
+        row.append(mid);
+        if (npc) appendSpeakerHead(row, npc, (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
+        card.append(row);
+      }
     }
     function fightBarSpec() {
       const p = s.pending;
@@ -1603,7 +1610,7 @@
         const box = $('#game-event'); const p = p0;
         box.hidden = false; $('#game-main').classList.toggle('dimmed', true);
         box.textContent = '';
-        const card = el('div', 'event-card has-beats' + (p.leaderCouncil ? ' is-council' : ''));
+        const card = el('div', 'event-card has-beats' + (p.leaderCouncil ? ' is-council' : '') + (p.breeding ? ' is-breeding' : ''));
         card.dataset.event = p.eventId || '';
         box.append(card);
         maybeFightBars(card);
