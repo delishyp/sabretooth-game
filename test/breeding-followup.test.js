@@ -497,9 +497,116 @@ test('a mid-run AI world with no kin, partial kin, or an empty world ticks throu
   const cub = birth.records.breeding.ai.prides.highcrag.find((cat) => cat.age === 0);
   assert.ok(cub, 'summer tick did not record the cub');
   assert.strictEqual(cub.generation, 2);
-  assert.strictEqual(cub.damId, 1);
-  assert.strictEqual(cub.sireId, 2);
+  assert.strictEqual(cub.genes.damId, 1);
+  assert.strictEqual(cub.genes.sireId, 2);
+  assert.ok(!Object.prototype.hasOwnProperty.call(cub, 'sireId'));
+  assert.ok(!Object.prototype.hasOwnProperty.call(cub, 'damId'));
   Slice.assertPlainState(birth);
+});
+
+function rosterIds(ai) {
+  const ids = [];
+  for (const name of ['highcrag', 'bonefield', 'mistwood']) {
+    for (const cat of (ai.prides && ai.prides[name]) || []) ids.push(cat.id);
+  }
+  for (const cat of ai.pool || []) ids.push(cat.id);
+  return ids;
+}
+function assertUniqueIds(ids, label) {
+  const dup = ids.filter((id, index) => ids.indexOf(id) !== index);
+  assert.deepStrictEqual(dup, [], label + ' duplicate ids ' + dup.join(','));
+}
+function advance(state, slots) {
+  Breeding.onDay(state, { slots });
+  const ai = state.records.breeding && state.records.breeding.ai;
+  if (ai && ai.prides) {
+    assertUniqueIds(rosterIds(ai), 'day ' + state.day);
+    const cats = [];
+    for (const name of ['highcrag', 'bonefield', 'mistwood']) cats.push(...(ai.prides[name] || []));
+    cats.push(...(ai.pool || []));
+    for (const cat of cats) {
+      assert.ok(cat.genes, 'cat ' + cat.id + ' has no genes');
+      assert.ok(!Object.prototype.hasOwnProperty.call(cat, 'sireId') && !Object.prototype.hasOwnProperty.call(cat, 'damId'), 'cat ' + cat.id + ' keeps a top-level parent id');
+      assert.ok(Object.prototype.hasOwnProperty.call(cat.genes, 'sireId') && Object.prototype.hasOwnProperty.call(cat.genes, 'damId'), 'cat ' + cat.id + ' lineage is not inside genes');
+    }
+  }
+  Slice.assertPlainState(state);
+  state.day += 1;
+  state.absDay = state.day;
+}
+
+test('rebuilt kin does not reuse living AI ids, and an empty world reseeds the premade prides', () => {
+  const slots = j('world-slots.json');
+  const state = E.newRun({ mainCat: player, seed: 11, worldSeed: 11, runId: 'ids', deathRule: 'permadeath' });
+  state.records.pride = { id: 'pride-ids', name: 'Ids', territory: 'highcrag' };
+  state.records.seasonEndShown = true;
+  quiet(state);
+  while (state.day < 22) advance(state, slots);
+  const snap = state.records.breeding.ai;
+  assert.ok(snap.kin.nextId >= 39, 'day 22 nextId ' + snap.kin.nextId);
+  const shapes = {
+    'no kin': { world: {}, prides: snap.prides, pool: snap.pool, regs: snap.regs },
+    'partial world': { world: { parents: { 1: [null, null] }, nextId: 4 }, prides: snap.prides, pool: snap.pool, regs: snap.regs },
+    'partial kin': { kin: { parents: { 3: [1, 2] } }, prides: snap.prides, pool: snap.pool, regs: snap.regs }
+  };
+  for (const [label, ai] of Object.entries(shapes)) {
+    const loaded = E.migrate(JSON.parse(JSON.stringify(Object.assign({}, state, {
+      records: Object.assign({}, state.records, { breeding: { ai } })
+    }))));
+    const kin = loaded.records.breeding.ai.kin;
+    const living = Math.max(...rosterIds(loaded.records.breeding.ai));
+    assert.ok(kin.nextId >= living, label + ' nextId ' + kin.nextId + ' living ' + living);
+    if (label === 'no kin') {
+      assert.ok(!Object.prototype.hasOwnProperty.call(loaded.records.breeding.ai, 'world'), label + ' kept an empty world');
+    }
+    while (loaded.day < 242) advance(loaded, slots);
+    assert.ok(loaded.day >= 242, label);
+  }
+
+  const fresh = {
+    seed: 11, worldSeed: 11, day: 21, absDay: 21,
+    cat: { catId: 'c1', ageSeasons: 12, lifeStage: 'adult' }, npcs: {},
+    records: { pride: { id: 'p' }, breeding: {} }
+  };
+  Breeding.onDay(fresh, { slots });
+  const emptied = {
+    seed: 11, worldSeed: 11, day: 21, absDay: 21,
+    cat: { catId: 'c1', ageSeasons: 12, lifeStage: 'adult' }, npcs: {},
+    records: { pride: { id: 'p' }, breeding: { ai: {} } }
+  };
+  Breeding.migrateSave(emptied);
+  assert.ok(emptied.records.breeding.ai.prides.highcrag.length > 0, 'empty ai did not rebuild highcrag');
+  assert.ok(emptied.records.breeding.ai.prides.bonefield.length > 0, 'empty ai did not rebuild bonefield');
+  assert.ok(emptied.records.breeding.ai.prides.mistwood.length > 0, 'empty ai did not rebuild mistwood');
+  assertUniqueIds(rosterIds(emptied.records.breeding.ai), 'reseed');
+  Breeding.onDay(emptied, { slots });
+  for (const name of ['highcrag', 'bonefield', 'mistwood']) {
+    assert.deepStrictEqual(
+      emptied.records.breeding.ai.prides[name].map((cat) => cat.id),
+      fresh.records.breeding.ai.prides[name].map((cat) => cat.id),
+      name
+    );
+  }
+  assert.deepStrictEqual(
+    (emptied.records.breeding.ai.pool || []).map((cat) => cat.id),
+    (fresh.records.breeding.ai.pool || []).map((cat) => cat.id),
+    'pool'
+  );
+  assertUniqueIds(rosterIds(emptied.records.breeding.ai), 'reseed after tick');
+});
+
+test('assertPlainState throws when one AI cat is listed in a pride and the pool', () => {
+  const twin = {
+    records: {
+      breeding: {
+        ai: {
+          prides: { mistwood: [{ id: 33, genes: { sireId: null, damId: null } }] },
+          pool: [{ id: 33, genes: { sireId: null, damId: null } }]
+        }
+      }
+    }
+  };
+  assert.throws(() => Slice.assertPlainState(twin), /cat 33 is in both/);
 });
 
 test('bumpOvercrowding records the day it checked', () => {

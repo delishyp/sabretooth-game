@@ -2030,7 +2030,48 @@
       stack.delete(value);
     }
     walk(state, 'state');
+    assertOnePlace(state, fail);
     return state;
+  }
+  function assertOnePlace(state, fail) {
+    const ai = state && state.records && state.records.breeding && state.records.breeding.ai;
+    if (!ai) return;
+    const seen = new Map();
+    function claim(place, cat) {
+      if (!cat || cat.id == null) return;
+      const id = String(cat.id);
+      if (seen.has(id)) fail('state.records.breeding.ai', 'cat ' + id + ' is in both ' + seen.get(id) + ' and ' + place);
+      else seen.set(id, place);
+    }
+    const prides = ai.prides || {};
+    for (const name of Object.keys(prides)) {
+      const list = prides[name];
+      if (!Array.isArray(list)) continue;
+      list.forEach((cat, index) => claim(name + '[' + index + ']', cat));
+    }
+    if (Array.isArray(ai.pool)) ai.pool.forEach((cat, index) => claim('pool[' + index + ']', cat));
+    for (const id of playerPrideIds(state)) claim('player', { id: id });
+  }
+  function playerPrideIds(state) {
+    const pride = state && state.records && state.records.pride;
+    if (!pride) return [];
+    const ids = [];
+    const seen = new Set();
+    function add(id) {
+      if (id == null || id === '') return;
+      const key = String(id);
+      if (seen.has(key)) return;
+      seen.add(key);
+      ids.push(key);
+    }
+    if (state.cat && !state.dead) add(state.cat.catId || state.cat.id);
+    const members = state.records.members;
+    if (Array.isArray(members)) for (const row of members) if (row) add(row.catId || row.id);
+    for (const npc of Object.values(state.npcs || {})) {
+      if (!npc || npc.dead) continue;
+      if (npc.faction === pride.id) add(npc.id || npc.catId);
+    }
+    return ids;
   }
   return { create, fill, setRegisteredPortraits: rememberPortraits, assertPlainState };
 });

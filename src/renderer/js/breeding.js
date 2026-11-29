@@ -304,7 +304,8 @@
     if (!state.records.litters) state.records.litters = [];
     const book = state.records.breeding;
     if (book && book.ai) {
-      ensureStoredAi(book.ai, worldSeedOf(state));
+      if (aiIsEmpty(book.ai)) book.ai = reseedEmptyAi(null, aiRngSeed(worldSeedOf(state), state.day || 1));
+      ensureStoredAi(book.ai, worldSeedOf(state), state);
       if (!book.ai.kin.rngFromWorldSeed) {
         const seed = worldSeedOf(state);
         book.ai.kin.worldSeed = seed;
@@ -565,14 +566,19 @@
     book.aiDay = day;
     const worldSeed = worldSeedOf(state);
     const seeded = aiRngSeed(worldSeed, day);
-    if (!book.ai) book.ai = storeAiWorld(createAiWorld(normalizeSlots(slots), null, seeded));
-    else if (typeof book.ai !== 'object' || Array.isArray(book.ai)) book.ai = {};
-    ensureStoredAi(book.ai, seeded);
+    if (!book.ai || typeof book.ai !== 'object' || Array.isArray(book.ai) || aiIsEmpty(book.ai)) {
+      book.ai = reseedEmptyAi(slots, seeded);
+    }
+    ensureStoredAi(book.ai, seeded, state);
     const kin = book.ai.kin;
     kin.worldSeed = worldSeed >>> 0;
     kin.rngFromWorldSeed = true;
     kin.rngState = seeded;
-    stepAi(hydrateAiWorld(book.ai), ((day - 1) / RULES.daysPerSeason) % 4);
+    const live = hydrateAiWorld(book.ai);
+    stepAi(live, ((day - 1) / RULES.daysPerSeason) % 4);
+    book.ai.pool = live.pool;
+    book.ai.prides = live.prides;
+    book.ai.regs = live.regs;
   }
   function breedingActive(state) {
     return !!(state && state.records && (state.records.pride || state.records.matePair || (state.cat && state.cat.pregnancy)));
@@ -646,6 +652,10 @@
     }
     return max;
   }
+  function numericId(value) {
+    const n = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
   function copyKinFields(kin, from) {
     if (!from) return;
     if (plainObject(from.parents)) kin.parents = from.parents;
@@ -653,7 +663,82 @@
     if (from.rngState != null && Number.isFinite(Number(from.rngState))) kin.rngState = Number(from.rngState);
     if (from.pairUps != null && Number.isFinite(Number(from.pairUps))) kin.pairUps = Number(from.pairUps);
   }
-  function ensureStoredAi(stored, seed) {
+  function rosterLists(stored) {
+    const lists = [];
+    if (plainObject(stored.prides)) {
+      for (const list of Object.values(stored.prides)) if (Array.isArray(list)) lists.push(list);
+    }
+    if (Array.isArray(stored.pool)) lists.push(stored.pool);
+    return lists;
+  }
+  function maxAssignedId(stored, state) {
+    let max = 0;
+    const kin = stored && stored.kin;
+    if (kin && plainObject(kin.parents)) {
+      max = Math.max(max, maxParentId(kin.parents));
+      for (const row of Object.values(kin.parents)) {
+        if (!Array.isArray(row)) continue;
+        max = Math.max(max, numericId(row[0]), numericId(row[1]));
+      }
+    }
+    const from = parentSource(stored);
+    if (from) {
+      max = Math.max(max, numericId(from.nextId), maxParentId(from.parents));
+      if (plainObject(from.parents)) {
+        for (const row of Object.values(from.parents)) {
+          if (!Array.isArray(row)) continue;
+          max = Math.max(max, numericId(row[0]), numericId(row[1]));
+        }
+      }
+    }
+    for (const list of rosterLists(stored)) {
+      for (const cat of list) {
+        if (!cat) continue;
+        max = Math.max(max, numericId(cat.id));
+        const genes = cat.genes || {};
+        max = Math.max(max, numericId(genes.sireId), numericId(genes.damId), numericId(cat.sireId), numericId(cat.damId));
+      }
+    }
+    if (state) {
+      const cats = [state.cat].concat(Object.values(state.npcs || {}));
+      for (const cat of cats) {
+        if (!cat) continue;
+        max = Math.max(max, numericId(cat.id), numericId(cat.catId));
+        const genes = cat.genes || {};
+        max = Math.max(max, numericId(genes.sireId), numericId(genes.damId));
+      }
+      const members = state.records && state.records.members;
+      if (Array.isArray(members)) {
+        for (const member of members) max = Math.max(max, numericId(member && (member.id || member.catId)));
+      }
+    }
+    return max;
+  }
+  function moveLineageIntoGenes(cat) {
+    if (!cat || typeof cat !== 'object') return;
+    if (!plainObject(cat.genes)) cat.genes = {};
+    if (cat.genes.sireId === undefined && Object.prototype.hasOwnProperty.call(cat, 'sireId')) cat.genes.sireId = cat.sireId;
+    if (cat.genes.damId === undefined && Object.prototype.hasOwnProperty.call(cat, 'damId')) cat.genes.damId = cat.damId;
+    if (cat.genes.sireId === undefined) cat.genes.sireId = null;
+    if (cat.genes.damId === undefined) cat.genes.damId = null;
+    delete cat.sireId;
+    delete cat.damId;
+  }
+  function aiIsEmpty(stored) {
+    if (!plainObject(stored)) return false;
+    if (plainObject(stored.kin)) return false;
+    if (plainObject(stored.prides)) return false;
+    if (Array.isArray(stored.pool)) return false;
+    if (plainObject(stored.regs) && Object.keys(stored.regs).length) return false;
+    const from = parentSource(stored);
+    if (from && ((plainObject(from.parents) && Object.keys(from.parents).length) || from.nextId != null)) return false;
+    return true;
+  }
+  function reseedEmptyAi(slots, seed) {
+    const list = normalizeSlots(slots);
+    return storeAiWorld(createAiWorld(list.length ? list : loadSlots(), null, seed));
+  }
+  function ensureStoredAi(stored, seed, state) {
     if (!plainObject(stored)) return;
     const seeded = (seed >>> 0) || 1;
     if (!plainObject(stored.kin)) {
@@ -667,9 +752,13 @@
       const from = parentSource(stored);
       if (from && plainObject(from.parents)) kin.parents = from.parents;
     }
-    const covered = maxParentId(kin.parents);
-    if (kin.nextId == null || !Number.isFinite(Number(kin.nextId)) || Number(kin.nextId) < covered) kin.nextId = covered;
-    else kin.nextId = Number(kin.nextId);
+    // nextId is the last issued id. add() increments before it returns, so the
+    // next newborn is nextId + 1. The floor is the highest id already in use,
+    // which makes that newborn at least max + 1, and an existing counter is never lowered.
+    const covered = maxAssignedId(stored, state);
+    const current = Number(kin.nextId);
+    if (!Number.isFinite(current) || current < covered) kin.nextId = covered;
+    else kin.nextId = current;
     if (kin.rngState == null || !Number.isFinite(Number(kin.rngState))) kin.rngState = seeded;
     if (kin.pairUps == null || !Number.isFinite(Number(kin.pairUps))) kin.pairUps = 0;
     if (!plainObject(stored.prides)) stored.prides = { highcrag: [], bonefield: [], mistwood: [] };
@@ -681,12 +770,31 @@
     for (const pride of ['highcrag', 'bonefield', 'mistwood']) {
       if (stored.regs[pride] == null) stored.regs[pride] = { highcrag: 4, bonefield: 3, mistwood: 3 }[pride];
     }
+    for (const list of rosterLists(stored)) for (const cat of list) moveLineageIntoGenes(cat);
+    if (plainObject(stored.world) && Object.keys(stored.world).length === 0) delete stored.world;
   }
   function hydrateKin(data, externalRng) {
     if (!data || typeof data !== 'object') data = freshKin(1);
     if (!data.parents || typeof data.parents !== 'object' || Array.isArray(data.parents)) data.parents = {};
     if (data.rngState == null) data.rngState = 1;
     const par = data.parents;
+    let roster = null;
+    function useRoster(lists) {
+      roster = Object.create(null);
+      const rows = Array.isArray(lists) ? lists : [lists];
+      for (const list of rows) {
+        const cats = Array.isArray(list) ? list : (list ? [list] : []);
+        for (const cat of cats) if (cat && cat.id != null) roster[cat.id] = cat;
+      }
+    }
+    function parentsOf(id) {
+      const genes = roster && roster[id] && roster[id].genes;
+      if (genes && (genes.sireId != null || genes.damId != null)) {
+        return [genes.sireId == null ? null : genes.sireId, genes.damId == null ? null : genes.damId];
+      }
+      const row = par[id] || [null, null];
+      return [row[0] == null ? null : row[0], row[1] == null ? null : row[1]];
+    }
     const rng = typeof externalRng === 'function' ? externalRng : function rng() {
       let a = ((Number(data.rngState) || 0) + 0x6D2B79F5) >>> 0;
       let t = Math.imul(a ^ (a >>> 15), 1 | a);
@@ -703,13 +811,13 @@
     function f(a, b) {
       if (a == null || b == null) return 0;
       if (a === b) {
-        const row = par[a] || [null, null];
+        const row = parentsOf(a);
         return 0.5 * (1 + f(row[0], row[1]));
       }
       if (a < b) { const t = a; a = b; b = t; }
       const key = a + ':' + b;
       if (key in memo) return memo[key];
-      const row = par[a] || [null, null];
+      const row = parentsOf(a);
       const value = row[0] == null && row[1] == null ? 0 : 0.5 * (f(row[0], b) + f(row[1], b));
       memo[key] = value;
       return value;
@@ -718,6 +826,7 @@
       data,
       rng,
       add,
+      useRoster,
       related(a, b) { return 2 * f(a, b); }
     };
   }
@@ -757,12 +866,12 @@
       close, hostile, role: rng() < 0.5 ? 5 : 0, loy: born ? 4 : 0,
       c: contentment == null ? 60 : contentment, low: 0, alive: true, player: false, warned: 0,
       generation: generation == null ? 1 : generation,
-      sireId: sire == null ? null : sire,
-      damId: dam == null ? null : dam
+      genes: { sireId: sire == null ? null : sire, damId: dam == null ? null : dam }
     };
   }
   function simFertile(cat) { return cat.age >= 8 && cat.age <= (cat.sex === 'F' ? 44 : 48); }
   function pairUp(world, cats) {
+    if (world && world.useRoster) world.useRoster(cats);
     if (world && world.data) world.data.pairUps = (Number(world.data.pairUps) || 0) + 1;
     const by = {};
     for (const cat of cats) by[cat.id] = cat;
@@ -824,6 +933,7 @@
   }
   function crossPair(box, px) {
     const { world, prides, pool } = box;
+    if (world.useRoster) world.useRoster(PRIDES.map((pride) => prides[pride]).concat([pool]));
     const rng = world.rng;
     for (const pride of PRIDES) {
       const females = shuffle(prides[pride].filter((cat) => cat.sex === 'F' && cat.mate == null && simFertile(cat)), rng);
@@ -835,8 +945,9 @@
         const open = src.filter((row) => row[1].sex === 'M' && row[1].mate == null && simFertile(row[1]) && world.related(female.id, row[1].id) < 0.125);
         if (!open.length) continue;
         const pick = open[Math.floor(rng() * open.length)];
-        if (pick[0] == null) pool.splice(pool.indexOf(pick[1]), 1);
-        else prides[pick[0]].splice(prides[pick[0]].indexOf(pick[1]), 1);
+        const from = pick[0] == null ? pool : prides[pick[0]];
+        const at = from.indexOf(pick[1]);
+        if (at >= 0) from.splice(at, 1);
         prides[pride].push(pick[1]);
         pick[1].mate = female.id;
         female.mate = pick[1].id;
@@ -894,7 +1005,38 @@
         box.prides[back].push(cat);
       } else stay.push(cat);
     }
-    box.pool = stay;
+    // Replace the shared pool array in place. Assigning a new array would leave
+    // the stored world pointing at the old pool, so a cat who just joined a pride
+    // would still be listed in the pool.
+    box.pool.length = 0;
+    for (const cat of stay) box.pool.push(cat);
+    prideWins(box);
+  }
+  function prideWins(box) {
+    const inPride = new Set();
+    for (const pride of PRIDES) {
+      const list = Array.isArray(box.prides[pride]) ? box.prides[pride] : [];
+      const kept = [];
+      const seen = new Set();
+      for (const cat of list) {
+        if (!cat || cat.id == null || seen.has(cat.id)) continue;
+        seen.add(cat.id);
+        inPride.add(cat.id);
+        kept.push(cat);
+      }
+      box.prides[pride] = kept;
+    }
+    const poolSeen = new Set();
+    const pool = Array.isArray(box.pool) ? box.pool : [];
+    const stayed = [];
+    for (const cat of pool) {
+      if (!cat || cat.id == null || inPride.has(cat.id) || poolSeen.has(cat.id)) continue;
+      poolSeen.add(cat.id);
+      stayed.push(cat);
+    }
+    pool.length = 0;
+    for (const cat of stayed) pool.push(cat);
+    box.pool = pool;
   }
   function runPlayer(cfg, seed) {
     const rng = makeRng(20261127 * 1000 + seed);
