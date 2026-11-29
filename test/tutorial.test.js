@@ -49,8 +49,20 @@ test('tips off still shows the goal line and the urgent line, and shows no tip',
   state.tutorial.off = true;
   const off = Tutorial.sync(state, base({ enabled: true, low: { health: true, hunger: true }, inScene: false }));
   assert.strictEqual(off.card, null);
-  assert.strictEqual(off.urgent, 'Rest and recover before you go on.');
+  assert.strictEqual(off.urgent, 'Eat before you go on.');
   assert.strictEqual(Tutorial.urgent(base({ inScene: true, low: { health: true } })), null);
+});
+
+test('urgent lines follow thirst, then hunger, then energy, and health only when the others are fine', () => {
+  const thirst = 'Find water before you go on.';
+  const hunger = 'Eat before you go on.';
+  const energy = 'Rest before you go on.';
+  const health = 'Rest and recover before you go on.';
+  assert.strictEqual(Tutorial.urgent(base({ thirst: 40, health: 40, low: { thirst: true, health: true } })), thirst);
+  assert.strictEqual(Tutorial.urgent(base({ hunger: 40, health: 40, low: { hunger: true, health: true } })), hunger);
+  assert.strictEqual(Tutorial.urgent(base({ energy: 40, health: 40, low: { energy: true, health: true } })), energy);
+  assert.strictEqual(Tutorial.urgent(base({ health: 40, thirst: 80, hunger: 80, energy: 80, low: { health: true } })), health);
+  assert.strictEqual(Tutorial.urgent(base({ thirst: 30, hunger: 30, low: { thirst: true, hunger: true } })), thirst);
 });
 
 test('a dismissed tip is not shown again, and the dismissal survives a save round-trip', () => {
