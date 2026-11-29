@@ -136,7 +136,24 @@
     const Quests = (typeof require === 'function' ? require('./quests') : (typeof self !== 'undefined' ? self.Quests : null));
     const Q = Quests ? Quests.create(R) : null;
     const beatsByEvent = loadSampleBeats(sampleBeats);
-    const season = (s) => s.season;
+    const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+    function seasonIndexOf(day) {
+      const len = R.seasonDays || 20;
+      return Math.floor((Math.max(1, day) - 1) / len);
+    }
+    function seasonName(day) { return SEASONS[seasonIndexOf(day) % SEASONS.length]; }
+    function yearOf(day) {
+      const start = R.start && Number.isInteger(R.start.year) ? R.start.year : 1;
+      return start + Math.floor(seasonIndexOf(day) / SEASONS.length);
+    }
+    /** The stored season follows the day, including saves that were stuck on spring. */
+    function syncSeason(s) {
+      if (!s || !s.day) return s;
+      s.season = seasonName(s.day);
+      s.year = yearOf(s.day);
+      return s;
+    }
+    const season = (s) => seasonName(s.day);
     /** needs §1.6a named state. */
     const needState = (v) => (v <= 0 ? 'empty' : v < N.thresholds.critical ? 'critical' : v < N.thresholds.low ? 'low' : 'ok');
     const worstInjury = (s) => (s.injuries.some((i) => i.tier === 'serious') ? 'serious' : s.injuries.length ? 'minor' : null);
@@ -156,18 +173,19 @@
         for (let i = 0; i < 200 && p.length; i++) { const n = Rng.pick(rng, p); if (!used.has(n.toLowerCase())) { name = n; break; } }
         name = name || `Cat-${sl.slot}`; used.add(name.toLowerCase());
         const look = looks ? { sex: sl.sex, coat: Rng.pick(rng, looks.coats), markings: Rng.pick(rng, looks.markings), eyes: Rng.pick(rng, looks.eyes) } : { sex: sl.sex };
-        out[sl.slot] = { id: sl.slot, name, sex: sl.sex, stage: sl.stage, faction: sl.faction, ageSeasons: Number.isInteger(sl.ageSeasons) ? sl.ageSeasons : null, homeZones: sl.homeZones || [], look, affinity: M.affinityStart, met: false, improvedDay: null, portraitId: null };
+        out[sl.slot] = { id: sl.slot, name, sex: sl.sex, stage: sl.stage, faction: sl.faction, generation: 1, ageSeasons: Number.isInteger(sl.ageSeasons) ? sl.ageSeasons : null, homeZones: sl.homeZones || [], look, affinity: M.affinityStart, met: false, improvedDay: null, portraitId: null };
       }
       return out;
     }
-    function newRun({ mainCat, seed = Rng.newSeed(), runId = null, level = 'standard', deathRule = 'permadeath' }) {
+    function newRun({ mainCat, seed = Rng.newSeed(), worldSeed = null, runId = null, level = 'standard', deathRule = 'permadeath' }) {
       const st = R.start;
+      const runSeed = seed >>> 0;
       const s = {
         saveVersion: R.saveVersion, dataVersion: W.dataVersion, eventsVersion: (events && events.contentVersion) || 0,
-        runId, seed: seed >>> 0, year: st.year, season: st.season, day: 1, phase: 'day',
+        runId, seed: runSeed, worldSeed: (worldSeed == null ? runSeed : worldSeed) >>> 0, year: st.year, season: st.season, day: 1, phase: 'day',
         level: Difficulty ? Difficulty.levelOf(level) : 'standard',
         deathRule: deathRule === 'heir' || deathRule === 'sandbox' ? deathRule : 'permadeath',
-        cat: { catId: mainCat.catId, name: mainCat.name, sex: mainCat.sex, lifeStage: mainCat.lifeStage, genes: mainCat.genes, scars: mainCat.scars || [], portraitId: keptPortraitId(mainCat.portraitId), traits: mainCat.traits || [], bloodline: mainCat.bloodline || {}, appearanceText: mainCat.appearanceText || '', appearanceTags: mainCat.appearanceTags || [], birthPride: mainCat.birthPride || null },
+        cat: { catId: mainCat.catId, name: mainCat.name, sex: mainCat.sex, lifeStage: mainCat.lifeStage, generation: 1, genes: mainCat.genes, scars: mainCat.scars || [], portraitId: keptPortraitId(mainCat.portraitId), traits: mainCat.traits || [], bloodline: mainCat.bloodline || {}, appearanceText: mainCat.appearanceText || '', appearanceTags: mainCat.appearanceTags || [], birthPride: mainCat.birthPride || null },
         needs: { health: st.health, hunger: st.needs, thirst: st.needs, energy: st.needs },
         injuries: [], counters: { starving: 0, parched: 0 },
         region: st.region, travel: null, forced: null,
@@ -196,7 +214,9 @@
       if (Unlocks) Unlocks.persist(s);
       const Councils = typeof require === 'function' ? require('./councils') : (typeof self !== 'undefined' ? self.Councils : null);
       if (Councils && Councils.ensure) Councils.ensure(s);
-      return s;
+      const Breeding = typeof require === 'function' ? require('./breeding') : (typeof self !== 'undefined' ? self.Breeding : null);
+      if (Breeding && Breeding.migrateSave) Breeding.migrateSave(s);
+      return syncSeason(s);
     }
     function bondDeps(s, rep) {
       return {
@@ -290,9 +310,18 @@
         return heirAge(b) - heirAge(a) || String(a.id).localeCompare(String(b.id));
       });
     }
-    /** Heir mode: the save continues as the ranked heir. Otherwise the death stands. */
+    /** Sandbox holds the player at 1 health only while no adolescent-or-older heir is alive. */
+    function sandboxShouldHold(s) {
+      return (s.deathRule || '') === 'sandbox' && rankedHeirs(s).length === 0;
+    }
+    function heirRule(s) {
+      const rule = s.deathRule || 'permadeath';
+      if (rule === 'heir') return true;
+      return rule === 'sandbox' && !sandboxShouldHold(s);
+    }
+    /** Heir mode, and sandbox once an heir exists: the save continues as the ranked heir. */
     function passToHeir(s) {
-      if ((s.deathRule || 'permadeath') !== 'heir' || !s.dead || !s.cat) return false;
+      if (!heirRule(s) || !s.dead || !s.cat) return false;
       const next = rankedHeirs(s)[0];
       if (!next) return false;
       const dead = s.cat;
@@ -674,6 +703,22 @@
         noteDir(s, 'talk', action.catId, 'talk');
         return { state: s };
       }
+      if (s.pending && s.pending.breeding && (action.type === 'choose' || action.type === 'advanceBeat' || action.type === 'continue')) {
+        const beats = s.pending.beats || [];
+        const i = s.pending.beatIndex || 0;
+        if (s.phase === 'event' && i + 1 < beats.length) { s.pending.beatIndex = i + 1; return { state: s }; }
+        if (s.pending.next) {
+          s.pending = s.pending.next;
+          s.phase = 'event';
+          return { state: s };
+        }
+        s.pending.summary = s.pending.summary || (beats[beats.length - 1] && beats[beats.length - 1].text) || 'The day moves on.';
+        if (s.phase === 'event') { s.phase = 'eventResult'; return { state: s }; }
+        s.phase = s.dead || s.over ? 'over' : 'day';
+        if (s.phase === 'over') s.over = true;
+        s.pending = null;
+        return { state: s };
+      }
       if (s.phase === 'event' && action.type === 'advanceBeat') {
         const beats = sceneBeats(s);
         const i = s.pending && s.pending.beatIndex || 0;
@@ -804,6 +849,7 @@
         }
         if (s.dead && passToHeir(s)) return { state: s };
         s.phase = s.dead || s.over ? 'over' : 'day'; s.pending = null;
+        if (s.phase === 'over') s.over = true;
         if (s.endsAfterEvent) { s.over = true; s.phase = 'over'; delete s.endsAfterEvent; }
         else if (settle) endDay(s, [], { action: 'helpCub', rested: false, slotTaken: true });
         else if (s.phase === 'day' && !WM.considerFord(s) && !WM.considerRelay(s)) offerMeadow(s);
@@ -1021,6 +1067,7 @@
     // ---------- day end ----------
     function endDay(s, rep, ctx) {
       ctx = ctx || {};
+      syncSeason(s);
       Payoffs.settleRendezvous(s);
       Follow.spreadRumors(s);
       let hazardHit = false;
@@ -1053,15 +1100,45 @@
       ev = presentDay(s, rep, ev);
       s.report = { day: s.day, region: s.region, lines: rep, action: ctx.action || null };
       noteUnloggedMeets(s);
+      const Breeding = typeof require === 'function' ? require('./breeding') : (typeof self !== 'undefined' ? self.Breeding : null);
+      let bred = null;
+      if (Breeding && !s.travel) bred = Breeding.onDay(s, { slots: Breeding.normalizeSlots(slots) });
+      if (s.records && s.records.ageDeath && !s.dead) {
+        s.records.ageDeath = false;
+        if (!sandboxShouldHold(s)) die(s, 'age');
+      }
+      if (sandboxShouldHold(s) && s.dead) {
+        s.dead = null;
+        if (s.needs && (s.needs.health || 0) <= 0) s.needs.health = 1;
+      }
+      if (bred && !s.dead) {
+        if (ev && ev.kind === 'region' && ev.eventId && Array.isArray(s.usedEvents)) {
+          const at = s.usedEvents.lastIndexOf(ev.eventId);
+          if (at >= 0) s.usedEvents.splice(at, 1);
+        }
+        ev = bred;
+      }
       if (s.dead) {
-        if (!passToHeir(s)) { s.pending = null; s.phase = 'over'; s.over = true; }
+        const lost = Breeding && Breeding.litterLostEvent(s);
+        if (passToHeir(s)) {
+          if (lost) { lost.next = s.pending; s.pending = lost; s.phase = 'event'; }
+          return;
+        }
+        const ending = Breeding && Breeding.noHeirEvent(s);
+        if (lost || ending) {
+          s.pending = lost || ending;
+          if (lost && ending) lost.next = ending;
+          s.phase = 'event';
+          return;
+        }
+        s.pending = null; s.phase = 'over'; s.over = true;
         return;
       }
       const closing = Pair.enabled && s.day === R.seasonDays && s.records && !s.records.seasonEndShown;
       const finished = !Pair.enabled && s.day >= R.seasonDays;
       const Councils = typeof require === 'function' ? require('./councils') : (typeof self !== 'undefined' ? self.Councils : null);
       if (Councils) Councils.scan(s);
-      if (!finished && !closing) s.day += 1;
+      if (!finished && !closing) { s.day += 1; syncSeason(s); }
       if (ev) {
         s.pending = ev; s.phase = ev.result ? 'eventResult' : 'event';
         if (finished) s.endsAfterEvent = true;
@@ -1094,6 +1171,7 @@
       const p = s.pending;
       if (p && p.seasonEnd) {
         Pair.commitSeason(s);
+        syncSeason(s);
         s.pending = null;
         s.endsAtWindow = false;
         if (s.dead && passToHeir(s)) return { state: s };
@@ -1581,8 +1659,10 @@
       if (Q) Q.ensure(s);
       const Councils = typeof require === 'function' ? require('./councils') : (typeof self !== 'undefined' ? self.Councils : null);
       if (Councils && Councils.ensure) Councils.ensure(s);
+      const Breeding = typeof require === 'function' ? require('./breeding') : (typeof self !== 'undefined' ? self.Breeding : null);
+      if (Breeding && Breeding.migrateSave) Breeding.migrateSave(s);
       s.saveVersion = R.saveVersion;
-      return s;
+      return syncSeason(s);
     }
     function settleBeatText(beats, ctx) {
       if (!Array.isArray(beats) || !ctx || !ctx.npc) return;
@@ -1888,6 +1968,9 @@
     const eventById = (id) => {
       const e = EV.find((row) => row.id === id) || null;
       if (!e) {
+        if (typeof id === 'string' && id.startsWith('breeding.')) {
+          return { id, title: 'Breeding', text: '', choices: [{ id: 'continue', label: 'Continue' }] };
+        }
         if (id === 'lone.scent' || id === 'lone.approach' || id === 'day.quiet' || id === 'action.watch' || id === 'lone.shadow' || id === 'lone.spar' || id === 'lone.scout' || id === 'lone.steal' || id === 'lone.cub' || id === 'lone.share' || id === 'lone.presence.hunt' || id === 'lone.presence.reply' || (typeof id === 'string' && (id.startsWith('voice.hunt') || id.startsWith('travel.arrive.') || id.startsWith('followup.') || id.startsWith('payoff.')))) {
           return { id, title: 'Scene', text: '', choices: [{ id: 'continue', label: 'Continue', summary: 'Continue', affinityIntent: 'unchanged' }] };
         }
@@ -1913,7 +1996,82 @@
       const fallback = variants.find((row) => row && !row.when);
       return fill((fallback && fallback.text) || '', { catName: (npc && npc.name) || '' });
     }
-    return { W, needState, newRun, available, huntChance, huntReportText, huntBeats, act, summary, migrate, eventById, sceneBeats, beatContext, shouldHoldResult, applyIntent, fill, rules: R, arrivalText, pass2: Pass2, talkView: (st) => C.view(st), encounterView: (st) => Enc.view(st), personalBand: (st, id) => WM.personalBand((st.npcs[id] && st.npcs[id].affinity) || 0), world: WM, encounter: Enc, beats: Beats, lone: Lone, lonerGreetText, quests: Q, bondLabel: (stage) => Pair.enabled ? Pair.bondLabel(stage) : stage };
+    return { W, needState, newRun, available, huntChance, huntReportText, huntBeats, act, summary, migrate, eventById, sceneBeats, beatContext, shouldHoldResult, applyIntent, fill, rules: R, arrivalText, pass2: Pass2, talkView: (st) => C.view(st), encounterView: (st) => Enc.view(st), personalBand: (st, id) => WM.personalBand((st.npcs[id] && st.npcs[id].affinity) || 0), world: WM, encounter: Enc, beats: Beats, lone: Lone, lonerGreetText, quests: Q, bondLabel: (stage) => Pair.enabled ? Pair.bondLabel(stage) : stage, sandboxShouldHold, assertPlainState };
   }
-  return { create, fill, setRegisteredPortraits: rememberPortraits };
+  function assertPlainState(state) {
+    const stack = new Set();
+    function fail(path, why) {
+      const err = new Error('assertPlainState: ' + why + ' at ' + path);
+      err.path = path;
+      throw err;
+    }
+    function walk(value, path) {
+      if (value === null) return;
+      const kind = typeof value;
+      if (kind === 'function') fail(path, 'function');
+      if (kind === 'undefined') return;
+      if (kind !== 'object') return;
+      if (stack.has(value)) fail(path, 'cycle');
+      if (value instanceof Map) fail(path, 'Map');
+      if (value instanceof Set) fail(path, 'Set');
+      if (Array.isArray(value)) {
+        stack.add(value);
+        for (let i = 0; i < value.length; i++) {
+          if (!Object.prototype.hasOwnProperty.call(value, i) || value[i] === undefined) fail(path + '[' + i + ']', 'undefined in array');
+          walk(value[i], path + '[' + i + ']');
+        }
+        stack.delete(value);
+        return;
+      }
+      const proto = Object.getPrototypeOf(value);
+      if (proto !== Object.prototype && proto !== null) fail(path, 'class instance');
+      stack.add(value);
+      for (const key of Object.keys(value)) walk(value[key], path + '.' + key);
+      stack.delete(value);
+    }
+    walk(state, 'state');
+    assertOnePlace(state, fail);
+    return state;
+  }
+  function assertOnePlace(state, fail) {
+    const ai = state && state.records && state.records.breeding && state.records.breeding.ai;
+    if (!ai) return;
+    const seen = new Map();
+    function claim(place, cat) {
+      if (!cat || cat.id == null) return;
+      const id = String(cat.id);
+      if (seen.has(id)) fail('state.records.breeding.ai', 'cat ' + id + ' is in both ' + seen.get(id) + ' and ' + place);
+      else seen.set(id, place);
+    }
+    const prides = ai.prides || {};
+    for (const name of Object.keys(prides)) {
+      const list = prides[name];
+      if (!Array.isArray(list)) continue;
+      list.forEach((cat, index) => claim(name + '[' + index + ']', cat));
+    }
+    if (Array.isArray(ai.pool)) ai.pool.forEach((cat, index) => claim('pool[' + index + ']', cat));
+    for (const id of playerPrideIds(state)) claim('player', { id: id });
+  }
+  function playerPrideIds(state) {
+    const pride = state && state.records && state.records.pride;
+    if (!pride) return [];
+    const ids = [];
+    const seen = new Set();
+    function add(id) {
+      if (id == null || id === '') return;
+      const key = String(id);
+      if (seen.has(key)) return;
+      seen.add(key);
+      ids.push(key);
+    }
+    if (state.cat && !state.dead) add(state.cat.catId || state.cat.id);
+    const members = state.records.members;
+    if (Array.isArray(members)) for (const row of members) if (row) add(row.catId || row.id);
+    for (const npc of Object.values(state.npcs || {})) {
+      if (!npc || npc.dead) continue;
+      if (npc.faction === pride.id) add(npc.id || npc.catId);
+    }
+    return ids;
+  }
+  return { create, fill, setRegisteredPortraits: rememberPortraits, assertPlainState };
 });

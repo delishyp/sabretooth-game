@@ -184,7 +184,12 @@ async function step(page, shots) {
       await shot(page, '07-one-day-travel-and-injury');
       await page.evaluate(() => window.__menuDebug.gamePatch({ needs: { health: 10, hunger: 0, thirst: 100, energy: 100 }, counters: { starving: 2, parched: 0 } }));
       if (await page.locator('#game-actions').isHidden()) await page.locator('[data-g="openActions"]').click();
-      await page.locator('[data-g="rest"]').click(); await waitState(page, 'summary');
+      await page.locator('[data-g="rest"]').click(); await idle(page);
+      // A death with no heir plays the breeding card, then hands off to the death summary.
+      assert.strictEqual((await g(page)).state.pending.eventId, 'breeding.player_no_heir');
+      for (let i = 0; i < 8 && (await st(page)).state !== 'summary'; i++) await step(page, shots);
+      await waitState(page, 'summary');
+      assert.strictEqual((await st(page)).state, 'summary');
       const { summary, state: s } = await g(page);
       assert.deepStrictEqual([summary.survived, summary.cause, s.dead.day], [false, 'starvation', 1]);
       assert.match(await page.locator('.summary-cause').textContent(), /starvation/);

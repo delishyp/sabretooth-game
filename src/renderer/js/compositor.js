@@ -110,11 +110,13 @@
     out.nose = { tint: TINTS.nose[coatP] || TINTS.nose.default, opacity: 1 };
     out.claws = { tint: TINTS.claws, opacity: 1 };
     const mk = phen(L.marking || ['plain', 'plain'], ['spotted', 'rosette', 'barred', 'faintstripe', 'plain']);
+    // tiger and barred have no art yet. Draw them with the faintstripe stand-in that is already in the repo.
+    const markingLayer = mk === 'tiger' ? 'faintstripe' : mk;
     const mTint = coatP === 'melan' ? TINTS.markingsMelan : coatP === 'leuc' ? TINTS.markingsLeuc : scale(mix('#FFFFFF', coat, MARKINGS_MIX), MARKINGS_SCALE);
     const mOp = INTENSITY_OPACITY[L.intensity ? count(L.intensity, 'I+') : 1];
     const mAfter = coatP === 'melan' ? { after: MELAN_MARKINGS_AFTER } : {};
     const bodyOp = coatP === 'melan' && mk === 'faintstripe' ? Math.round(mOp * MELAN_FAINTSTRIPE_OPACITY * 1e4) / 1e4 : mOp;
-    if (mk !== 'plain') out['markings_' + mk] = { tint: mTint, opacity: bodyOp, ...mAfter };
+    if (mk !== 'plain') out['markings_' + markingLayer] = { tint: mTint, opacity: bodyOp, ...mAfter };
     if (Array.isArray(L.dorsal) && L.dorsal.includes('Ds')) out.markings_dorsal = { tint: mTint, opacity: mOp, ...mAfter };
     const w = L.white || ['none', 'none'];
     if (w.includes('piebald')) out.white_piebald = { tint: TINTS.white, opacity: 1 };

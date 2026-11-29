@@ -25,6 +25,7 @@
   const Reputation = (typeof require === 'function' ? require('./reputation') : (typeof self !== 'undefined' ? self.Reputation : null));
   const Territory = (typeof require === 'function' ? require('./territory') : (typeof self !== 'undefined' ? self.Territory : null));
   const Councils = (typeof require === 'function' ? require('./councils') : (typeof self !== 'undefined' ? self.Councils : null));
+  const Breeding = (typeof require === 'function' ? require('./breeding') : (typeof self !== 'undefined' ? self.Breeding : null));
   const Unlocks = (typeof require === 'function' ? require('./unlocks') : (typeof self !== 'undefined' ? self.Unlocks : null));
   const PortraitModes = (typeof require === 'function' ? require('./portrait-modes') : (typeof self !== 'undefined' ? self.PortraitModes : null));
   const HeadCrop = (typeof require === 'function' ? require('./head-crop') : (typeof self !== 'undefined' ? self.HeadCrop : null));
@@ -71,10 +72,13 @@
     dialogue: '../../assets/game/frozen-lake.png',
     clearing: '../../assets/game/forest-clearing.png'
   };
+  function homeLandscapeFile() {
+    const tall = typeof window !== 'undefined' && window.innerHeight > 1440;
+    return tall ? '../../assets/game/home-landscape.webp' : '../../assets/game/home-landscape-1440.webp';
+  }
   function usePlate(kind) {
     const land = typeof document !== 'undefined' ? document.getElementById('home-landscape') : null;
     if (!land) return;
-    if (!land.dataset.homeSrc) land.dataset.homeSrc = land.getAttribute('src');
     land.src = PLATES[kind] || PLATES.hunt;
   }
   function headshotImg(cat) {
@@ -288,12 +292,19 @@
       if (Tutorial) Tutorial.ensure(s, run.tutorial === true);
       ctx.show(s.over ? 'summary' : 'game');
     }
+    function assertSavable(state) {
+      if (!Slice || !Slice.assertPlainState) return;
+      if (typeof process !== 'undefined' && process.env && process.env.NODE_ENV === 'production') return;
+      Slice.assertPlainState(state);
+    }
     async function autosave() {
+      assertSavable(s);
       const res = await ctx.api.game.save(run.runId, 'auto', s);
       if (!res || !res.ok) ctx.toast(t('toast.saveFailed')); else lastSaved = res.save;
       return res;
     }
     async function manualSave() {
+      assertSavable(s);
       const res = await ctx.api.game.save(run.runId, 'manual', s);
       ctx.toast(res && res.ok ? t('game.saved') : t('toast.saveFailed'));
     }
@@ -611,6 +622,29 @@
         row(t('creator.row.sex'), s.cat.sex === 'female' ? t('creator.sex.female') : t('creator.sex.male'));
         for (const [id, rel] of Object.entries(s.prideRelation || {})) row(`Faction · ${factionName(id)} → you`, signed(rel));
         p.append(dl);
+      } else if (view === 'breeding' && Breeding) {
+        const info = Breeding.view(s);
+        const screen = el('div', 'breeding-screen');
+        screen.append(el('h2', 'home-panel-title', t('home.nav.breeding')));
+        if (!(s.records && s.records.pride && s.records.pride.name)) {
+          screen.append(el('p', '', 'Found a pride, and the den can hold cubs.'));
+        } else if (info.pregnant) {
+          for (const line of info.lines.pregnancy) screen.append(el('p', 'breeding-status', line));
+          screen.append(el('p', '', 'The cubs are due in summer.'));
+        } else screen.append(el('p', 'breeding-status', 'No cubs are on the way.'));
+        if (info.warning) for (const line of info.lines.warning) screen.append(el('p', 'breeding-warning', line));
+        const room = Breeding.prideGroundLine(info.members, info.capacity, info.warning);
+        if (room) screen.append(el('p', 'breeding-room', room));
+        const list = el('ul', 'breeding-cubs');
+        for (const cub of info.cubs) {
+          const row = el('li', '');
+          row.append(btn(cub.name, { g: 'selectCat', cat: cub.id }, { cls: 'met-name' }));
+          row.append(el('span', '', Breeding.cubAgeLine(cub)));
+          list.append(row);
+        }
+        screen.append(list);
+        if (!info.cubs.length) screen.append(el('p', 'home-empty', 'No cubs yet.'));
+        p.append(screen);
       } else if (view === 'cats') {
         p.append(el('h2', 'home-panel-title', t('home.nav.cats')));
         const met = Object.values(s.npcs || {}).filter((n) => n.met);
@@ -1455,7 +1489,8 @@
       const shown = (typeof Beats !== 'undefined' ? Beats : E.beats).line(beat, E.beatContext(s));
       usePlate('dialogue');
       const npc = headForBeats(s, beats);
-      const row = el('div', 'meet-row');
+      const breeding = !!(s.pending && s.pending.breeding);
+      const row = el('div', breeding ? 'meet-row card-body' : 'meet-row');
       row.append(meetCast(s.cat, true));
       const mid = el('div', 'meet-mid');
       const title = card.querySelector('.event-title');
@@ -1464,9 +1499,13 @@
       if (SceneLog) SceneLog.append(prose, shown, { catId: s.pending && s.pending.catId, playerId: s.cat && s.cat.catId, playerName: s.cat && s.cat.name, npc: s.pending && s.npcs && s.npcs[s.pending.catId] });
       else prose.append(el('p', logClass(shown, s.cat), speechLine(shown)));
       mid.append(prose);
+      if (breeding && s.phase === 'eventResult') {
+        if (s.pending.summary) mid.append(el('p', 'event-result-line', s.pending.summary));
+        if (s.pending.resultLine && s.pending.resultLine !== s.pending.summary) mid.append(el('p', 'event-result-line', s.pending.resultLine));
+      }
       if (s.pending.reply) mid.append(el('p', 'event-text say tone-npc', s.pending.reply));
       const last = idx >= beats.length - 1;
-      const ch = el('div', 'event-choices');
+      const ch = el('div', breeding ? 'event-choices card-pin' : 'event-choices');
       if (s.phase === 'eventResult') ch.append(btn(t('game.event.continue'), { g: 'continue' }, { cls: 'primary' }));
       else if (!last) ch.append(btn('Continue', { g: 'advanceBeat' }, { cls: 'primary' }));
       else if (!(choices || []).length) ch.append(btn(t('game.event.continue'), { g: 'advanceBeat' }, { cls: 'primary' }));
@@ -1474,10 +1513,16 @@
         const kind = s.pending.lone ? 'sceneChoose' : 'choose';
         ch.append(btn(c.id === 'continue' ? t('game.event.continue') : shownCopy(c.label), { g: kind, choice: c.id }));
       }
-      mid.append(ch);
-      row.append(mid);
-      if (npc) appendSpeakerHead(row, npc, (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
-      card.append(row);
+      if (breeding) {
+        row.append(mid);
+        if (npc) appendSpeakerHead(row, npc, (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
+        card.append(row, ch);
+      } else {
+        mid.append(ch);
+        row.append(mid);
+        if (npc) appendSpeakerHead(row, npc, (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
+        card.append(row);
+      }
     }
     function fightBarSpec() {
       const p = s.pending;
@@ -1577,7 +1622,7 @@
         const box = $('#game-event'); const p = p0;
         box.hidden = false; $('#game-main').classList.toggle('dimmed', true);
         box.textContent = '';
-        const card = el('div', 'event-card has-beats' + (p.leaderCouncil ? ' is-council' : ''));
+        const card = el('div', 'event-card has-beats' + (p.leaderCouncil ? ' is-council' : '') + (p.breeding ? ' is-breeding' : ''));
         card.dataset.event = p.eventId || '';
         box.append(card);
         maybeFightBars(card);
@@ -1587,7 +1632,7 @@
         const focus = focusBeat && E.beats.line(focusBeat, E.beatContext(s));
         const speaker = focus && focus.kind === 'speech' ? focus.speaker : '';
         if (!(speaker && title === speaker)) card.append(el('h2', 'event-title', title));
-        if (s.phase === 'eventResult') {
+        if (s.phase === 'eventResult' && !p.breeding) {
           appendChoiceReply(card, p);
           const reply = resultText();
           if (reply) card.append(el('p', 'event-text', reply));
@@ -1647,7 +1692,7 @@
       if (dock) dock.hidden = view === 'home';
       document.querySelectorAll('.scene-actor').forEach((node) => node.remove());
       const land0 = document.getElementById('home-landscape');
-      if (land0 && land0.dataset.homeSrc && !(s && s.phase === 'encounter')) land0.src = land0.dataset.homeSrc;
+      if (land0 && !(s && s.phase === 'encounter')) land0.src = homeLandscapeFile();
       renderChrome(); renderNav(); renderHud(); renderTutorial(); renderPanel(); renderRegion(); renderActions(); renderReport(); renderEvent(); renderPerkModal();
       const spot = document.querySelector('.is-spotlight');
       keepOnePrimary(spot && spot.tagName === 'BUTTON' ? spot : null);
@@ -1817,6 +1862,8 @@
       pin('right', 'auto');
       pin('bottom', 'auto');
       pin('margin', '0');
+      pin('max-height', Math.max(120, window.innerHeight - hudBottom - 16) + 'px');
+      pin('overflow', 'auto');
       const cr = card.getBoundingClientRect();
       const W = window.innerWidth;
       const H = window.innerHeight;
@@ -1852,7 +1899,7 @@
         placed = { left, top };
         break;
       }
-      if (!placed) placed = { left: 8, top: Math.min(H - cr.height - 8, hudBottom + 8) };
+      if (!placed) placed = { left: Math.max(8, railRight + 8), top: Math.max(hudBottom + 8, Math.min(H - cr.height - 8, hudBottom + 8)) };
       pin('left', Math.round(placed.left) + 'px');
       pin('top', Math.round(placed.top) + 'px');
     }
@@ -2042,7 +2089,7 @@
       }
       const dl = el('dl', 'summary-stats');
       const stat = (k, v) => dl.append(el('dt', '', t(`summary.${k}`)), el('dd', '', v));
-      stat('days', t('summary.daysValue', { days: sum.daysSurvived, total: sum.seasonDays }));
+      stat('days', t('summary.daysValue', { days: sum.daysSurvived }));
       stat('regions', `${sum.regionsVisited.length} · ${sum.regionsVisited.map(regionName).join(', ')}`);
       stat('cats', sum.catsMet.length ? `${sum.catsMet.length} · ${sum.catsMet.map((c) => c.name).join(', ')}` : '0');
       stat('best', sum.bestAffinity ? t('summary.bestValue', { name: sum.bestAffinity.name, affinity: sum.bestAffinity.affinity }) : t('summary.bestNone'));
