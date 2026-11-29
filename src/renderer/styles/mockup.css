@@ -1307,7 +1307,7 @@ summary.focused,
   align-content: start !important;
   gap: 2px 12px !important;
   overflow: visible !important;
-  padding: 4px 12px !important;
+  padding: 2px 12px !important;
 }
 .screen[data-screen="game"] .home-brand { grid-area: brand !important; }
 .screen[data-screen="game"] .where-when { grid-area: when !important; }
