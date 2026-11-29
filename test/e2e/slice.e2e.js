@@ -141,6 +141,11 @@ async function step(page, shots) {
       await page.locator('.home-tools [data-g="save"]').click(); await page.waitForTimeout(300);
       before = (await g(page)).state;
       assert.deepStrictEqual(gameJson(ud, 0, 1), before);
+      const menuHidden = () => page.locator('#game-menu').evaluate((el) => el.hidden);
+      assert.strictEqual(await menuHidden(), false, 'the in-game menu is open after Save');
+      await press(page, 'Escape');
+      assert.strictEqual((await st(page)).state, 'game', 'Esc closes the menu and does not quit');
+      assert.strictEqual(await menuHidden(), true, 'Esc closed the in-game menu');
       await press(page, 'Escape'); await waitState(page, 'root');
       assert.strictEqual(await page.evaluate(() => document.querySelector('button.focused').dataset.action), 'continue');
       await press(page, 'Enter'); await waitState(page, 'game');

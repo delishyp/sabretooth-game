@@ -111,7 +111,7 @@
       "id": "tip.needs",
       "trigger": "First shown need in its warning band. The Thirst sentence is skipped when Thirst is hidden (Story style).",
       "title": "When a bar is Low",
-      "body": "A bar at Low is a warning to take care of it. Hunger falls unless you Hunt, and Rest brings Energy back. Thirst eases where Water is Available.",
+      "body": "A bar at Low is a warning to take care of it. Hunger falls unless you Hunt, and Rest brings Energy back. You drink by ending a day somewhere with water. The Split Rock has none, so travel to drink.",
       "variants": {
         "thirstHidden": "A bar at Low is a warning to take care of it. Hunger falls unless you Hunt, and Rest brings Energy back."
       },
@@ -285,7 +285,7 @@
         "id": "guide.tip.needs",
         "of": "tip.needs",
         "title": "When a bar is Low",
-        "body": "The bars at the top are your needs, and a bar at Low is a warning to take care of it. Hunt feeds Hunger, and Rest brings Energy back. Thirst eases where Water is Available."
+        "body": "The bars at the top are your needs, and a bar at Low is a warning to take care of it. Hunt feeds Hunger, and Rest brings Energy back. You drink by ending a day somewhere with water. The Split Rock has none, so travel to drink."
       },
       {
         "id": "guide.tip.needs.thirstHidden",
@@ -551,7 +551,7 @@
           },
           {
             "id": "guided.needs.thirst",
-            "body": "Thirst eases where Water is Available.",
+            "body": "You drink by ending a day somewhere with water. The Split Rock has none, so travel to drink.",
             "when": "Thirst is shown (not Story style)"
           },
           {

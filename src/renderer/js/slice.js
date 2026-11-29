@@ -83,7 +83,12 @@
   const keptPortraitId = (v) => (typeof v === 'string' && SLUG.test(v) && (!registeredPortraits || registeredPortraits.has(v)) ? v : null);
   /** First registered static id. The creator opens on it. Legacy blanks use this same id. Not inferred from genes or a filename. */
   const PLAYER_PRESENTATION_DEFAULT = 'cat-6e2d788dd48ff440';
-  const fill = (s, vars) => String(s || '').replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  const fill = (s, vars) => String(s || '').replace(/\{(\w+)\}/g, (m, k, offset, src) => {
+    if (!(k in vars)) return m;
+    let value = String(vars[k]);
+    if (k === 'region' || k === 'zoneName' || k === 'regionName' || k === 'place') value = Pass2.inlineName(value, String(src).slice(0, offset));
+    return value;
+  });
   const momentSummary = (name) => 'The moment passes, and {catName} goes on about the day.'.replace('{catName}', name || '');
 
   function loadPortraitDefaults(passed) {
@@ -136,7 +141,24 @@
     const Quests = (typeof require === 'function' ? require('./quests') : (typeof self !== 'undefined' ? self.Quests : null));
     const Q = Quests ? Quests.create(R) : null;
     const beatsByEvent = loadSampleBeats(sampleBeats);
-    const season = (s) => s.season;
+    const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+    function seasonIndexOf(day) {
+      const len = R.seasonDays || 20;
+      return Math.floor((Math.max(1, day) - 1) / len);
+    }
+    function seasonName(day) { return SEASONS[seasonIndexOf(day) % SEASONS.length]; }
+    function yearOf(day) {
+      const start = R.start && Number.isInteger(R.start.year) ? R.start.year : 1;
+      return start + Math.floor(seasonIndexOf(day) / SEASONS.length);
+    }
+    /** The stored season follows the day, including saves that were stuck on spring. */
+    function syncSeason(s) {
+      if (!s || !s.day) return s;
+      s.season = seasonName(s.day);
+      s.year = yearOf(s.day);
+      return s;
+    }
+    const season = (s) => seasonName(s.day);
     /** needs §1.6a named state. */
     const needState = (v) => (v <= 0 ? 'empty' : v < N.thresholds.critical ? 'critical' : v < N.thresholds.low ? 'low' : 'ok');
     const worstInjury = (s) => (s.injuries.some((i) => i.tier === 'serious') ? 'serious' : s.injuries.length ? 'minor' : null);
@@ -194,7 +216,7 @@
       if (PrideRules) PrideRules.migrate(s);
       const Unlocks = typeof require === 'function' ? require('./unlocks') : (typeof self !== 'undefined' ? self.Unlocks : null);
       if (Unlocks) Unlocks.persist(s);
-      return s;
+      return syncSeason(s);
     }
     function bondDeps(s, rep) {
       return {
@@ -683,7 +705,12 @@
           const summary = id === 'lone.scent' ? 'You finished reading the scent.'
             : (id === 'lone.presence.reply' || id === 'lone.presence.hunt') ? named
             : 'The day moves on.';
-          s.pending.summary = s.pending.summary || summary;
+          if (s.pending.replyFromParts) {
+            s.pending.replyFromParts = false;
+            s.pending.beats = [];
+            s.pending.summary = '';
+            s.pending.resultLine = '';
+          } else s.pending.summary = s.pending.summary || summary;
           s.phase = 'eventResult';
           return { state: s };
         }
@@ -1019,6 +1046,7 @@
     // ---------- day end ----------
     function endDay(s, rep, ctx) {
       ctx = ctx || {};
+      syncSeason(s);
       Payoffs.settleRendezvous(s);
       Follow.spreadRumors(s);
       let hazardHit = false;
@@ -1051,7 +1079,7 @@
       const finished = !Pair.enabled && s.day >= R.seasonDays;
       const Councils = typeof require === 'function' ? require('./councils') : (typeof self !== 'undefined' ? self.Councils : null);
       if (Councils) Councils.scan(s);
-      if (!finished && !closing) s.day += 1;
+      if (!finished && !closing) { s.day += 1; syncSeason(s); }
       if (ev) {
         s.pending = ev; s.phase = ev.result ? 'eventResult' : 'event';
         if (finished) s.endsAfterEvent = true;
@@ -1084,6 +1112,7 @@
       const p = s.pending;
       if (p && p.seasonEnd) {
         Pair.commitSeason(s);
+        syncSeason(s);
         s.pending = null;
         s.endsAtWindow = false;
         if (s.dead && passToHeir(s)) return { state: s };
@@ -1445,8 +1474,14 @@
       if (n.hunger >= N.health.regenNeedsMin && n.thirst >= N.health.regenNeedsMin && !s.injuries.length) n.health = clamp(n.health + (rested ? N.health.restRegen : N.health.regen), 0, 100);
       s.counters.starving = n.hunger <= 0 ? s.counters.starving + 1 : 0;
       s.counters.parched = n.thirst <= 0 ? s.counters.parched + 1 : 0;
-      if (s.counters.starving >= N.starvationGraceDays) { n.health = clamp(n.health - N.damageAtEmpty, 0, 100); rep.push({ k: 'starving', health: N.damageAtEmpty }); if (n.health <= 0) die(s, 'starvation'); }
-      if (s.counters.parched >= N.parchedGraceDays) { n.health = clamp(n.health - N.damageAtEmpty, 0, 100); rep.push({ k: 'parched', health: N.damageAtEmpty }); if (n.health <= 0) die(s, 'thirst'); }
+      const hungerDmg = s.counters.starving >= N.starvationGraceDays ? N.damageAtEmpty : 0;
+      const thirstDmg = s.counters.parched >= N.parchedGraceDays ? N.damageAtEmpty : 0;
+      if (hungerDmg) { n.health = clamp(n.health - hungerDmg, 0, 100); rep.push({ k: 'starving', health: hungerDmg }); }
+      if (thirstDmg) { n.health = clamp(n.health - thirstDmg, 0, 100); rep.push({ k: 'parched', health: thirstDmg }); }
+      if (n.health <= 0 && !s.dead) {
+        const cause = thirstDmg > hungerDmg ? 'thirst' : hungerDmg > thirstDmg ? 'starvation' : (n.thirst <= 0 ? 'thirst' : 'starvation');
+        die(s, cause);
+      }
       s.injuries = s.injuries.map((i) => ({ ...i, daysLeft: i.daysLeft - (rested ? 2 : 1) })).filter((i) => { if (i.daysLeft <= 0) { rep.push({ k: 'healed', tier: i.tier }); return false; } return true; });
       for (const n of Object.values(s.npcs || {})) {
         if (!n.injuries || !n.injuries.length) continue;
@@ -1563,7 +1598,7 @@
       if (PrideRules) PrideRules.migrate(s);
       if (Q) Q.ensure(s);
       s.saveVersion = R.saveVersion;
-      return s;
+      return syncSeason(s);
     }
     function settleBeatText(beats, ctx) {
       if (!Array.isArray(beats) || !ctx || !ctx.npc) return;
@@ -1699,12 +1734,12 @@
       for (const l of rep || []) {
         if (l.k === 'rest') bits.push('You rested.');
         else if (l.k === 'travelling') {
-          const place = Pass2.inlineName(W.region(l.to).name);
+          const place = Pass2.inlineName(W.region(l.to).name, 'to ');
           const left = Number(l.daysLeft) === 1 ? '1 day remains.' : `${l.daysLeft} days remain.`;
           bits.push(`You are travelling to ${place}. ${left}`);
         }
         else if (l.k === 'drink') bits.push('You drank your fill.');
-        else if (l.k === 'arrive') bits.push(`You reached ${Pass2.inlineName(W.region(l.region).name)}.`);
+        else if (l.k === 'arrive') bits.push(`You reached ${Pass2.inlineName(W.region(l.region).name, 'reached ')}.`);
       }
       if (!bits.length && !(s.records && s.records.beatsPlayedDay === s.day)) bits.push('Nothing else disturbed your day.');
       return bits.join(' ');

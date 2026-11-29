@@ -7,7 +7,7 @@ Owner: Saga. Replaces all 102 placeholder strings in `src/renderer/js/i18n.js`. 
   "strings": {
     "toast.saveFailed": "Couldn't save the game.",
     "game.saved": "Game saved.",
-    "game.dayOf": "{season}, day {day} of {days}",
+    "game.dayOf": "{season} · Day {day}",
     "game.need.health": "Health",
     "game.need.hunger": "Hunger",
     "game.need.thirst": "Thirst",
@@ -99,7 +99,8 @@ Owner: Saga. Replaces all 102 placeholder strings in `src/renderer/js/i18n.js`. 
     "summary.cause.patrol": "Death from patrol injuries.",
     "summary.cause.hazard": "Death following {hazard}.",
     "summary.days": "Days survived",
-    "summary.daysValue": "{days} of {total}",
+    "summary.daysValue": "{days} days",
+    "summary.daysValue.one": "{days} day",
     "summary.regions": "Regions visited",
     "summary.cats": "Cats met",
     "summary.best": "Closest connection",

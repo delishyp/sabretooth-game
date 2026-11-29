@@ -65,7 +65,7 @@
           "say": "{playerName}."
         },
         {
-          "beat": "{catName} gives you a long look."
+          "beat": "{catName} doesn't come any closer."
         },
         {
           "say": "So you came back."
@@ -231,7 +231,7 @@
       "text": "Someone told me you're looking for company out there. Honestly? So am I.",
       "parts": [
         {
-          "say": "Someone told me you're looking for company out there. I hope you find some."
+          "say": "Someone told me you're looking for company out there. Honestly? So am I."
         }
       ],
       "speaker": "{catId}"
@@ -259,7 +259,10 @@
       "text": "{catName} keeps a little way off. I heard you're after company. I'm only passing on what I was told.",
       "parts": [
         {
-          "say": "Someone told me you're looking for company out there. I hope you find some."
+          "beat": "{catName} keeps a little way off."
+        },
+        {
+          "say": "I heard you're after company. I'm only passing on what I was told."
         }
       ],
       "speaker": "{catId}"
@@ -275,7 +278,18 @@
             "band": "high",
             "who": "npc"
           },
-          "text": "Tomorrow? Yes! {catName} doesn't even stop to think. I'll be there."
+          "text": "Tomorrow? Yes! {catName} doesn't even stop to think. I'll be there.",
+          "parts": [
+            {
+              "say": "Tomorrow? Yes!"
+            },
+            {
+              "beat": "{catName} doesn't even stop to think."
+            },
+            {
+              "say": "I'll be there."
+            }
+          ]
         },
         {
           "when": {
@@ -283,7 +297,15 @@
             "band": "baseline",
             "who": "npc"
           },
-          "text": "{catName} thinks about it, then nods. {zoneName}, tomorrow. All right."
+          "text": "{catName} thinks about it, then nods. {zoneName}, tomorrow. All right.",
+          "parts": [
+            {
+              "beat": "{catName} thinks about it, then nods."
+            },
+            {
+              "say": "{zoneName}, tomorrow. All right."
+            }
+          ]
         },
         {
           "when": {
@@ -291,13 +313,29 @@
             "band": "low",
             "who": "npc"
           },
-          "text": "Maybe, if I'm passing this way. {catName} looks off to the side, but it sounds more like a yes."
+          "text": "Maybe, if I'm passing this way. {catName} looks off to the side, but it sounds more like a yes.",
+          "parts": [
+            {
+              "say": "Maybe, if I'm passing this way."
+            },
+            {
+              "beat": "{catName} looks off to the side, but it sounds more like a yes."
+            }
+          ]
         }
       ]
     },
     "say_goodbye": {
       "label": "Say goodbye and go.",
-      "text": "Bye, then. You go your separate ways. {catName} glances back before the trail bends out of sight."
+      "text": "Bye, then. You go your separate ways. {catName} glances back before the trail bends out of sight.",
+      "parts": [
+        {
+          "say": "Bye, then."
+        },
+        {
+          "beat": "You go your separate ways. {catName} glances back before the trail bends out of sight."
+        }
+      ]
     }
   },
   "2.2_you_came": [
@@ -307,7 +345,15 @@
         "band": "high",
         "who": "npc"
       },
-      "text": "{catName} is already waiting and comes to meet you. You came!"
+      "text": "{catName} is already waiting and comes to meet you. You came!",
+      "parts": [
+        {
+          "beat": "{catName} is already waiting and comes to meet you."
+        },
+        {
+          "say": "You came!"
+        }
+      ]
     },
     {
       "when": {
@@ -315,7 +361,15 @@
         "band": "baseline",
         "who": "npc"
       },
-      "text": "{catName} is waiting at {zoneName} and gets up when you arrive. You came."
+      "text": "{catName} is waiting at {zoneName} and gets up when you arrive. You came.",
+      "parts": [
+        {
+          "beat": "{catName} is waiting at {zoneName} and gets up when you arrive."
+        },
+        {
+          "say": "You came."
+        }
+      ]
     },
     {
       "when": {
@@ -323,7 +377,15 @@
         "band": "low",
         "who": "npc"
       },
-      "text": "{catName} is there, trying not to look like a cat who's been waiting. Oh. You came. Good."
+      "text": "{catName} is there, trying not to look like a cat who's been waiting. Oh. You came. Good.",
+      "parts": [
+        {
+          "beat": "{catName} is there, trying not to look like a cat who's been waiting."
+        },
+        {
+          "say": "Oh. You came. Good."
+        }
+      ]
     }
   ],
   "2.3_i_waited": {
@@ -334,7 +396,18 @@
           "band": "high",
           "who": "npc"
         },
-        "text": "I waited for you at {zoneName}. {catName} sounds more hurt than angry. Did something happen?"
+        "text": "I waited for you at {zoneName}. {catName} sounds more hurt than angry. Did something happen?",
+        "parts": [
+          {
+            "say": "I waited for you at {zoneName}."
+          },
+          {
+            "beat": "{catName} sounds more hurt than angry."
+          },
+          {
+            "say": "Did something happen?"
+          }
+        ]
       },
       {
         "when": {
@@ -342,7 +415,15 @@
           "band": "baseline",
           "who": "npc"
         },
-        "text": "I waited for you at {zoneName}. {catName} waits to hear why."
+        "text": "I waited for you at {zoneName}. {catName} waits to hear why.",
+        "parts": [
+          {
+            "say": "I waited for you at {zoneName}."
+          },
+          {
+            "beat": "{catName} waits to hear why."
+          }
+        ]
       },
       {
         "when": {
@@ -350,21 +431,50 @@
           "band": "low",
           "who": "npc"
         },
-        "text": "{catName}'s bobtail twitches. I waited at {zoneName}. I won't make a habit of that."
+        "text": "{catName}'s bobtail twitches. I waited at {zoneName}. I won't make a habit of that.",
+        "parts": [
+          {
+            "beat": "{catName}'s bobtail twitches."
+          },
+          {
+            "say": "I waited at {zoneName}. I won't make a habit of that."
+          }
+        ]
       }
     ],
     "choices": {
       "explain": {
         "label": "Tell {catName} what kept you.",
-        "text": "You tell {catName} what kept you. All right. I can understand that."
+        "text": "You tell {catName} what kept you. All right. I can understand that.",
+        "parts": [
+          {
+            "beat": "You tell {catName} what kept you."
+          },
+          {
+            "say": "All right. I can understand that."
+          }
+        ]
       },
       "repair": {
         "label": "“I'm sorry. I should have come.”",
-        "text": "{catName} lets it go. Thanks for saying it."
+        "text": "{catName} lets it go. Thanks for saying it.",
+        "parts": [
+          {
+            "beat": "{catName} lets it go."
+          },
+          {
+            "say": "Thanks for saying it."
+          }
+        ]
       },
       "leave": {
         "label": "Say nothing about it.",
-        "text": "You don't answer, and {catName} doesn't ask again."
+        "text": "You don't answer, and {catName} doesn't ask again.",
+        "parts": [
+          {
+            "beat": "You don't answer, and {catName} doesn't ask again."
+          }
+        ]
       }
     }
   },
@@ -376,7 +486,15 @@
           "band": "high",
           "who": "npc"
         },
-        "text": "You ate that whole kill and didn't even look at me! {catName} sounds more amazed than cross."
+        "text": "You ate that whole kill and didn't even look at me! {catName} sounds more amazed than cross.",
+        "parts": [
+          {
+            "say": "You ate that whole kill and didn't even look at me!"
+          },
+          {
+            "beat": "{catName} sounds more amazed than cross."
+          }
+        ]
       },
       {
         "when": {
@@ -384,7 +502,15 @@
           "band": "baseline",
           "who": "npc"
         },
-        "text": "You ate that whole kill right in front of me. {catName} says it lightly, but waits for your answer."
+        "text": "You ate that whole kill right in front of me. {catName} says it lightly, but waits for your answer.",
+        "parts": [
+          {
+            "say": "You ate that whole kill right in front of me."
+          },
+          {
+            "beat": "{catName} says it lightly, but waits for your answer."
+          }
+        ]
       },
       {
         "when": {
@@ -392,21 +518,50 @@
           "band": "low",
           "who": "npc"
         },
-        "text": "You ate the whole kill in front of me. {catName} clearly saw every bite."
+        "text": "You ate the whole kill in front of me. {catName} clearly saw every bite.",
+        "parts": [
+          {
+            "say": "You ate the whole kill in front of me."
+          },
+          {
+            "beat": "{catName} clearly saw every bite."
+          }
+        ]
       }
     ],
     "choices": {
       "promise_share": {
         "label": "“Next time I make a kill, I'll share it with you.”",
-        "text": "{catName}'s ears come up. I'll hold you to that."
+        "text": "{catName}'s ears come up. I'll hold you to that.",
+        "parts": [
+          {
+            "beat": "{catName}'s ears come up."
+          },
+          {
+            "say": "I'll hold you to that."
+          }
+        ]
       },
       "my_kill": {
         "label": "“It was my kill.”",
-        "text": "Fine. It was yours. {catName} turns a little away from you."
+        "text": "Fine. It was yours. {catName} turns a little away from you.",
+        "parts": [
+          {
+            "say": "Fine. It was yours."
+          },
+          {
+            "beat": "{catName} turns a little away from you."
+          }
+        ]
       },
       "leave": {
         "label": "Let the remark pass.",
-        "text": "You don't answer that, and {catName} lets it drop."
+        "text": "You don't answer that, and {catName} lets it drop.",
+        "parts": [
+          {
+            "beat": "You don't answer that, and {catName} lets it drop."
+          }
+        ]
       }
     }
   }

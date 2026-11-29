@@ -46,7 +46,7 @@ async function startRun(page, { tips }) {
       const second = await page.locator('#tutorial-card').innerText();
       assert.match(second, /bars at the top/);
       await page.locator('[data-g="tutorialDismiss"]').click();
-      assert.match(await page.locator('#tutorial-card').innerText(), /Thirst eases where Water is Available/);
+      assert.match(await page.locator('#tutorial-card').innerText(), /You drink by ending a day somewhere with water/);
     });
     await check('tips on: the first hunt reaches the Day 1 report and steps 5–9', async () => {
       for (let i = 0; i < 8 && await page.locator('#tutorial-card').count(); i++) {

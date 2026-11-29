@@ -190,8 +190,8 @@ body:has(.screen[data-screen="load"].active) #bg {
   bottom: 24px !important;
   width: min(460px, 32vw) !important;
   height: auto !important;
-  max-height: none !important;
-  overflow: visible !important;
+  max-height: calc(100% - 220px) !important;
+  overflow: auto !important;
   grid-column: auto !important;
   grid-row: auto !important;
   background: #1c140f !important;

@@ -1309,6 +1309,7 @@
     if (state === 'settings') return leaveSettings();
     if (state === 'root') return quit();
     if (state === 'creator') return creatorDispatch('back');
+    if (state === 'game' && game && game.back && game.back()) return;
     if (state === 'game' || state === 'summary') return leaveGame();
     if (state === 'loadRunExpanded') { const id = expandedRunId; expandedRunId = null; show('load', `.run[data-run-id="${id}"]`); return; }
     clearInterval(creditsTimer);

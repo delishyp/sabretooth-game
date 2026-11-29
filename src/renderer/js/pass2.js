@@ -35,14 +35,18 @@
   };
   const BIOMES = Object.keys(ARRIVE);
 
-  function inlineName(name) {
-    return String(name || '').replace(/^The /, 'the ');
+  function inlineName(name, before) {
+    const raw = String(name || '');
+    if (!/^The /.test(raw)) return raw;
+    const prev = String(before || '').replace(/\s+$/, '');
+    if (!prev) return raw;
+    return /[A-Za-z,]/.test(prev.charAt(prev.length - 1)) ? 'the ' + raw.slice(4) : raw;
   }
   function fill(text, vars) {
     return String(text || '').replace(/\{(\w+)\}/g, (m, k, offset, src) => {
       if (!vars || !Object.prototype.hasOwnProperty.call(vars, k) || vars[k] == null) return m;
       let value = String(vars[k]);
-      if ((k === 'region' || k === 'zoneName' || k === 'regionName') && /\S/.test(String(src).slice(0, offset))) value = inlineName(value);
+      if (k === 'region' || k === 'zoneName' || k === 'regionName' || k === 'place') value = inlineName(value, String(src).slice(0, offset));
       return value;
     });
   }

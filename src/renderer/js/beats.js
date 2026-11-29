@@ -37,8 +37,20 @@
       npcHe: npcWords.he, npcHim: npcWords.him, npcHis: npcWords.his
     }, ctx && ctx.vars);
   }
+  function placeName(name, before) {
+    const raw = String(name || '');
+    if (!/^The /.test(raw)) return raw;
+    const prev = String(before || '').replace(/\s+$/, '');
+    if (!prev) return raw;
+    return /[A-Za-z,]/.test(prev.charAt(prev.length - 1)) ? 'the ' + raw.slice(4) : raw;
+  }
   function fill(text, vars) {
-    return String(text || '').replace(/\{(\w+)\}/g, (m, k) => (vars && Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
+    return String(text || '').replace(/\{(\w+)\}/g, (m, k, offset, src) => {
+      if (!vars || !Object.prototype.hasOwnProperty.call(vars, k)) return m;
+      let value = String(vars[k]);
+      if (k === 'region' || k === 'zoneName' || k === 'regionName' || k === 'place') value = placeName(value, String(src).slice(0, offset));
+      return value;
+    });
   }
   /** Cat speech is stored without quote marks. The renderer adds one pair of curly quotes. */
   function curlySay(text) {

@@ -289,13 +289,24 @@
       ctx.show(s.over ? 'summary' : 'game');
     }
     async function autosave() {
-      const res = await ctx.api.game.save(run.runId, 'auto', s);
-      if (!res || !res.ok) ctx.toast(t('toast.saveFailed')); else lastSaved = res.save;
-      return res;
+      try {
+        const res = await ctx.api.game.save(run.runId, 'auto', savePayload(s));
+        if (!res || !res.ok) ctx.toast(t('toast.saveFailed')); else lastSaved = res.save;
+        return res;
+      } catch (e) {
+        console.warn('autosave failed', e);
+        ctx.toast(t('toast.saveFailed'));
+        return { ok: false };
+      }
     }
     async function manualSave() {
-      const res = await ctx.api.game.save(run.runId, 'manual', s);
-      ctx.toast(res && res.ok ? t('game.saved') : t('toast.saveFailed'));
+      try {
+        const res = await ctx.api.game.save(run.runId, 'manual', savePayload(s));
+        ctx.toast(res && res.ok ? t('game.saved') : t('toast.saveFailed'));
+      } catch (e) {
+        console.warn('manual save failed', e);
+        ctx.toast(t('toast.saveFailed'));
+      }
     }
     async function awardDeeds() {
       if (!Deeds || !ctx.api.achievements || !run) return;
@@ -696,6 +707,7 @@
           requests.append(card);
         }
         root.append(requests);
+        delete s._regionName;
         if (Deeds && (s.earnedDeeds || []).length) {
           const deeds = el('section', 'lore-section');
           deeds.dataset.section = 'deeds';
@@ -903,6 +915,7 @@
         const hunt = el('div', 'sheet-hunt action-group');
         hunt.hidden = uiStep !== 'hunt';
         hunt.append(el('h3', '', t('game.action.hunt')));
+        hunt.append(btn('Back', { g: 'uiBack' }));
         for (const size of ['small', 'medium', 'large']) {
           const word = av.hunt.word && av.hunt.word[size];
           const b = btn('', { g: 'hunt', size }, { disabled: !av.hunt.allowed, title: av.hunt.allowed ? '' : t('game.blocked.tired'), cls: 'act' });
@@ -914,6 +927,7 @@
         const tr = el('div', 'sheet-travel action-group travel');
         tr.hidden = uiStep !== 'travel';
         tr.append(el('h3', '', t('game.action.travel')));
+        tr.append(btn('Back', { g: 'uiBack' }));
         for (const o of av.travel) {
           const discovered = s.map.discovered.includes(o.to);
           tr.append(btn(t.plural('game.action.travelTo', o.days, { region: discovered ? regionName(o.to) : t('game.region.unknown') }), { g: 'travel', to: o.to }, { disabled: !o.allowed, title: o.allowed ? '' : t('game.blocked.edge') }));
@@ -1011,7 +1025,10 @@
       markMode();
     }
     function talkNote(o) {
-      const place = (o.homeZones || []).map(regionName).join(', ');
+      const place = (o.homeZones || []).map((id, i) => {
+        const name = regionName(id);
+        return (typeof Pass2 !== 'undefined' && Pass2.inlineName) ? Pass2.inlineName(name, i === 0 ? 'to ' : ', ') : name;
+      }).join(', ');
       if (o.allowed) return t(o.resume ? 'talk.resume' : 'talk.with', { name: o.name });
       if (o.reason === 'cooldown') return t('talk.cooldown', { name: o.name, day: o.eligibleDay, place });
       if (o.reason === 'away') return t('talk.away', { name: o.name, place });
@@ -1405,6 +1422,29 @@
       return cast;
     }
     function renderBeats(card, beats, choices) {
+      if (s.pending && s.pending.replyFromParts) {
+        usePlate('dialogue');
+        const npc = headForBeats(s, beats);
+        const row = el('div', 'meet-row');
+        row.append(meetCast(s.cat, true));
+        const mid = el('div', 'meet-mid');
+        const title = card.querySelector('.event-title');
+        if (title) mid.append(title);
+        const prose = el('div', 'event-beat scene-log');
+        for (const beat of beats) {
+          const shown = (typeof Beats !== 'undefined' ? Beats : E.beats).line(beat, E.beatContext(s));
+          if (SceneLog) SceneLog.append(prose, shown, { catId: s.pending && s.pending.catId, playerId: s.cat && s.cat.catId, playerName: s.cat && s.cat.name, npc: s.pending && s.npcs && s.npcs[s.pending.catId] });
+          else prose.append(el('p', logClass(shown, s.cat), speechLine(shown)));
+        }
+        mid.append(prose);
+        const ch = el('div', 'event-choices');
+        ch.append(btn(t('game.event.continue'), { g: 'continue' }, { cls: 'primary' }));
+        mid.append(ch);
+        row.append(mid);
+        if (npc) appendSpeakerHead(row, npc, (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
+        card.append(row);
+        return;
+      }
       const idx = Math.min(s.pending.beatIndex || 0, beats.length - 1);
       const beat = beats[idx];
       const shown = (typeof Beats !== 'undefined' ? Beats : E.beats).line(beat, E.beatContext(s));
@@ -1551,7 +1591,7 @@
         }
         const library = p.eventId && E.eventById(p.eventId);
         const choices = p.choices && p.choices.length ? p.choices : (!p.lone && library && library.choices) || [];
-        const shownBeats = resultCardBeats(beatList, s.phase);
+        const shownBeats = p.replyFromParts ? beatList : resultCardBeats(beatList, s.phase);
         if (shownBeats.length) renderBeats(card, shownBeats, choices);
         else if (s.phase === 'eventResult') {
           const ch = el('div', 'event-choices');
@@ -1981,7 +2021,7 @@
       }
       const dl = el('dl', 'summary-stats');
       const stat = (k, v) => dl.append(el('dt', '', t(`summary.${k}`)), el('dd', '', v));
-      stat('days', t('summary.daysValue', { days: sum.daysSurvived, total: sum.seasonDays }));
+      stat('days', t.plural('summary.daysValue', sum.daysSurvived, { days: sum.daysSurvived }));
       stat('regions', `${sum.regionsVisited.length} · ${sum.regionsVisited.map(regionName).join(', ')}`);
       stat('cats', sum.catsMet.length ? `${sum.catsMet.length} · ${sum.catsMet.map((c) => c.name).join(', ')}` : '0');
       stat('best', sum.bestAffinity ? t('summary.bestValue', { name: sum.bestAffinity.name, affinity: sum.bestAffinity.affinity }) : t('summary.bestNone'));
@@ -1992,10 +2032,51 @@
       }
     }
 
+    function back() {
+      if (!s || s.phase !== 'day') return false;
+      if (uiStep === 'hunt' || uiStep === 'travel' || uiMore) {
+        uiStep = 'main';
+        uiMore = false;
+        renderActions();
+        return true;
+      }
+      const menu = document.getElementById('game-menu');
+      const menuOpen = !!(menu && !menu.hidden);
+      const actions = document.getElementById('game-actions');
+      if (actions && !actions.hidden) {
+        actions.hidden = true;
+        if (menuOpen) menu.hidden = true;
+        return true;
+      }
+      if (menuOpen) {
+        menu.hidden = true;
+        return true;
+      }
+      return false;
+    }
     return {
-      E, start, resume, render, renderSummary, onClick, focusScope, refocus,
+      E, start, resume, render, renderSummary, onClick, focusScope, refocus, back,
       state: () => s, setState: (x) => { s = x; }, run: () => run, act, lastSaved: () => lastSaved, busy: () => busy
     };
   }
-  return { create, presentationPrideName, factionStandingText, killShareText, signedNumber, resultCardBeats, speechLine, sparLockDisplay, deerCostText, sizeInSentence, resolveSpeaker, sceneHead, headForBeats, appendSpeakerHead, encounterPanels, territoryLine };
+  function savePayload(state) {
+    const seen = new WeakSet();
+    const walk = (value) => {
+      if (typeof value === 'function' || typeof value === 'symbol') return undefined;
+      if (value == null || typeof value !== 'object') return value;
+      if (seen.has(value)) return undefined;
+      seen.add(value);
+      if (Array.isArray(value)) return value.map(walk);
+      const out = {};
+      for (const key of Object.keys(value)) {
+        const child = walk(value[key]);
+        if (child !== undefined) out[key] = child;
+      }
+      return out;
+    };
+    const clean = walk(state);
+    if (typeof structuredClone === 'function') structuredClone(clean);
+    return clean;
+  }
+  return { create, savePayload, presentationPrideName, factionStandingText, killShareText, signedNumber, resultCardBeats, speechLine, sparLockDisplay, deerCostText, sizeInSentence, resolveSpeaker, sceneHead, headForBeats, appendSpeakerHead, encounterPanels, territoryLine };
 });

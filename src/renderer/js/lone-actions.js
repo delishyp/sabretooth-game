@@ -803,13 +803,15 @@
       lines.push(`${names} ${onBorder.length > 1 ? 'are' : 'is'} walking the border.`);
     } else lines.push(`You can't see any ${name} cats on the border.`);
     if (leader) {
-      const where = String(opts.regionName(leader.lastRegion || den || s.region) || '').replace(/^The /, '');
-      lines.push(`${leader.name} is over at the ${where}.`);
+      const where = String(opts.regionName(leader.lastRegion || den || s.region) || '');
+      if (where) lines.push(`${leader.name} is over at ${where}.`);
     }
     if (den) lines.push(`Prey on their land looks ${preyWord(opts.preyValue(den))}.`);
     const standing = (opts.standing && opts.standing(pride)) || 0;
-    const standingLine = Pass2.scoutStanding(standing, name);
-    if (standingLine) lines.push(standingLine);
+    if (onBorder.length) {
+      const standingLine = Pass2.scoutStanding(standing, name);
+      if (standingLine) lines.push(standingLine);
+    }
     const feud = opts.feud && opts.feud(pride);
     if (feud) lines.push(feud);
     let warning = false;
@@ -1062,16 +1064,18 @@
       beatIndex: 0, choices: [], resultLine: '', day: s.day
     };
   }
+  function fieldReady(s) { return (s.needs && s.needs.energy || 0) >= 15; }
   function menu(s, opts) {
     opts = opts || {};
     const approachIds = candidates(s, opts);
+    const ready = fieldReady(s);
     return {
       watch: s.phase === 'day' && !s.travel && !s.forced ? { allowed: true } : null,
-      scout: adjacentPrides(s, opts),
-      shadow: shadowTargets(s, opts),
-      spar: sparTargets(s, opts),
-      steal: stealOffer(s, opts),
-      cub: cubOffer(s, opts),
+      scout: ready ? adjacentPrides(s, opts) : [],
+      shadow: ready ? shadowTargets(s, opts) : [],
+      spar: ready ? sparTargets(s, opts) : [],
+      steal: ready ? stealOffer(s, opts) : null,
+      cub: ready ? cubOffer(s, opts) : null,
       share: shareTargets(s, opts),
       approach: s.phase === 'day' && !s.travel && !s.forced ? { allowed: !usedDay(s, 'approach'), ids: approachIds } : null
     };

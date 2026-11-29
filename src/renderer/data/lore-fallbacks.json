@@ -1,0 +1,187 @@
+{
+ "learned": {
+  "aid": [
+   "You stepped in to help {name}.",
+   "You stepped in to help a cat at {zoneName}.",
+   "You stepped in to help a cat."
+  ],
+  "side": [
+   "You took {name}'s side in a quarrel.",
+   "You took a cat's side in a quarrel at {zoneName}.",
+   "You took a cat's side in a quarrel."
+  ],
+  "spar": [
+   "You and {name} play-fought.",
+   "You play-fought with a cat at {zoneName}.",
+   "You play-fought with another cat."
+  ],
+  "steal": [
+   "You ate from a kill that wasn't yours."
+  ],
+  "scent_sign": [
+   "You found fresh scent. {name} has passed this way.",
+   "You found fresh scent at {zoneName}.",
+   "You found fresh scent of a cat you know."
+  ],
+  "seen_by_player": [
+   "You saw {name}.",
+   "You saw a cat at {zoneName}.",
+   "You saw a cat."
+  ],
+  "route": [
+   "You followed {name}'s trail and learned where they were headed.",
+   "You followed a cat's trail to {zoneName}.",
+   "You followed a cat's trail."
+  ],
+  "pride_aid": [
+   "You walked a lost cub back to {name}.",
+   "You walked a lost cub back to {pride}.",
+   "You walked a lost cub back home."
+  ],
+  "refused_share": [
+   "You kept your kill and warned another cat off it."
+  ],
+  "petition": [
+   "You asked {name} to carry your case to their leader.",
+   "You asked a cat to carry your case to the leader of {pride}.",
+   "You asked a cat to carry your case to their leader."
+  ],
+  "hunt_steal": [
+   "A kill was fought over at {zoneName}.",
+   "A kill was fought over, and {pride} will not forget it.",
+   "A kill was fought over."
+  ],
+  "scout": [
+   "You scouted the border of {pride}.",
+   "You scouted a pride border from {zoneName}.",
+   "You scouted a pride border."
+  ],
+  "ruling": [
+   "{name} gave a ruling, and you were there to hear it.",
+   "You heard a leader give a ruling for {pride}.",
+   "You heard a leader give a ruling."
+  ],
+  "bring_prey": [
+   "{name} asked you to bring prey for their pride, and you promised you would.",
+   "A cat asked you to bring prey to feed {pride}, and you promised you would.",
+   "A cat asked you to bring prey for their pride, and you promised you would."
+  ],
+  "agreement_truce": [
+   "A pride agreed a truce at council."
+  ],
+  "agreement_border_deal": [
+   "{pride} agreed a border deal.",
+   "A pride agreed a border deal over {zoneName}.",
+   "A pride agreed a border deal at council."
+  ],
+  "agreement_alliance": [
+   "A pride agreed an alliance at council."
+  ],
+  "agreement_shared_hunting": [
+   "{pride} agreed to share a hunting ground.",
+   "A pride agreed to share a hunting ground at {zoneName}.",
+   "A pride agreed to share a hunting ground."
+  ],
+  "agreement_admission_courtesy": [
+   "A pride agreed to hear a named cat's admission request at council."
+  ],
+  "agreement_return_of_trespasser": [
+   "A pride agreed that a named trespasser would be walked back unharmed."
+  ],
+  "agreement_kept": [
+   "A pride kept its agreement to the end."
+  ],
+  "agreement_broken": [
+   "A pride broke its agreement."
+  ],
+  "broke_truce": [
+   "A pride broke a truce made at council."
+  ],
+  "broke_border_deal": [
+   "{pride} broke a border deal.",
+   "A pride broke a border deal over {zoneName}.",
+   "A pride broke a border deal."
+  ],
+  "broke_alliance": [
+   "A pride broke an alliance made at council."
+  ]
+ },
+ "rumour_told": {
+  "aid": [
+   "{sourceName} told you {subjectName} stepped in to help {name}.",
+   "{sourceName} told you {subjectName} stepped in to help someone.",
+   "A cat told you {subjectName} stepped in to help someone.",
+   "A cat told you about someone who stepped in to help."
+  ],
+  "side": [
+   "{sourceName} told you {subjectName} took {name}'s side in a quarrel.",
+   "{sourceName} told you {subjectName} took a cat's side in a quarrel.",
+   "A cat told you {subjectName} took a cat's side in a quarrel.",
+   "A cat told you about a quarrel where someone took sides."
+  ],
+  "spar": [
+   "{sourceName} told you {subjectName} and {name} play-fought.",
+   "A cat told you {subjectName} and {name} play-fought.",
+   "A cat told you {subjectName} play-fought with another cat.",
+   "A cat told you about a play-fight."
+  ],
+  "pride_aid": [
+   "A cat told you {subjectName} walked a lost cub back to {name}.",
+   "{sourceName} told you {subjectName} walked a lost cub home.",
+   "A cat told you {subjectName} walked a lost cub home.",
+   "A cat told you a lost cub was walked home."
+  ],
+  "steal": [
+   "{sourceName} told you {subjectName} stole a meal from a kill.",
+   "A cat told you {subjectName} stole a meal from a kill.",
+   "A cat told you someone stole a meal from a kill."
+  ],
+  "hunt_steal": [
+   "{sourceName} told you a kill was fought over at {zoneName}.",
+   "{sourceName} told you a kill was fought over, and {pride} was in it.",
+   "A cat told you a kill was fought over."
+  ],
+  "broke_truce": [
+   "A cat told you {pride} broke its truce.",
+   "{sourceName} told you a pride broke its truce.",
+   "A cat told you a pride broke its truce."
+  ],
+  "broke_border_deal": [
+   "{sourceName} told you {pride} broke its border deal.",
+   "A cat told you {pride} broke its border deal.",
+   "A cat told you a pride broke its border deal."
+  ],
+  "broke_alliance": [
+   "A cat told you {pride} broke its alliance.",
+   "{sourceName} told you a pride broke its alliance.",
+   "A cat told you a pride broke its alliance."
+  ],
+  "spread_false_rumour": [
+   "A cat told you {subjectName} tells tales that aren't true.",
+   "A cat told you someone tells tales that aren't true."
+  ],
+  "false_variant_rule": "If a false_variant can't be filled, use the told fallback ladder for that kind. Never hide a rumour just because a name or place is missing."
+ },
+ "titles": {
+  "truce": "A truce",
+  "border_deal": "A border deal",
+  "alliance": "An alliance",
+  "shared_hunting": "A shared hunting ground",
+  "admission_courtesy": "A hearing at council",
+  "return_of_trespasser": "A trespasser walked home",
+  "kept": "An agreement kept",
+  "broken": "An agreement broken",
+  "route": "A trail you followed",
+  "pride_aid": "A cub you brought home",
+  "scout": "Scouted a border",
+  "seen_by_player": "A cat you saw",
+  "ruling": "A ruling you heard",
+  "bring_prey": "A promise of prey"
+ },
+ "rules": [
+  "Pick the first line in the ladder whose tokens are all filled. The original template is always tried first.",
+  "Never hide an entry for a missing token. Hide it only if even the last line in its ladder can't be filled.",
+  "If two entries end up with the same title and body, show one.",
+  "Titles never show a raw kind id. Use the titles map, and for council agreements use the kind after 'agreement_'."
+ ]
+}

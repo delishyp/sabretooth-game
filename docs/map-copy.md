@@ -10,7 +10,7 @@ Owner: Saga. All 30 region ids follow `docs/design/map-v1.md`; descriptions are 
     "map.region.bonefield.description": "Herd trails cross open grass between the bones of mammoths. There is little cover here, and distant hunters are easy to see.",
     "map.region.mistwood.description": "Pine roots sink into marsh, and narrow trails disappear into fog. Deer scent drifts between the trunks, mingled with the scent of other cats.",
     "map.region.greywater_ford.description": "Hoofprints crowd the shallow crossing, where the river keeps moving even in winter. Rival scent marks cover the banks.",
-    "map.region.split_rock.description": "A great cracked boulder rises above the grass, its base marked by cats from across the Vale. No pride claims this old meeting ground.",
+    "map.region.split_rock.description": "A great cracked boulder rises above the grass, its base marked by cats from across the Vale. No pride claims this old meeting ground. There's no water here.",
     "map.region.drowned_mere.description": "Reeds fringe the wide, still water, and geese call across the shallows. In spring, ice can hold its shape long after it has lost its strength.",
     "map.region.tar_seeps.description": "Black pools lie between patches of trampled earth, thick with the smell of trapped prey. Carrion draws you closer; the ground gives beneath your paws.",
     "map.region.bears_throat.description": "The gorge narrows between cold stone walls, carrying a heavy bear scent. Claw marks score the rock beside the den.",

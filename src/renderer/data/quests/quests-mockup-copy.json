@@ -15,6 +15,7 @@
   "requests.ask.drive_off": "Drive off the hyena at {regionName}.",
   "requests.ask.carry_word": "Take word to {targetName}, and tell no other pride before that.",
   "requests.ask.find_cub": "Find {cubName} at {regionName} and bring the cub home.",
+  "requests.ask.find_cub.noRegion": "Find {cubName} and bring the cub home.",
   "requests.meta.due": "Due by the end of the season",
   "requests.meta.kept": "You kept your word",
   "requests.meta.failed.deadline": "The season ended before you did this",

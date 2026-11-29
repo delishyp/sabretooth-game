@@ -105,9 +105,11 @@ test('scout standing is a spoken band, with no affinity on the result line', () 
     den: () => null,
     feud: () => null
   };
+  const borderCat = Object.values(s.npcs).find((n) => n && n.faction === 'bonefield' && (n.stage === 'adult' || n.stage === 'elder'));
   for (const [standing, key] of [[0, 'middle'], [15, 'high_ge_15'], [-15, 'low_le_minus_15']]) {
     s.day += 1;
     s.needs.energy = 90;
+    if (borderCat) borderCat.lastRegion = s.region;
     s.records.receipts = (s.records.receipts || []).filter((row) => !row.includes('/scout/'));
     const opened = E.lone.beginScout(s, 'bonefield', Object.assign({}, opts, { standing: () => standing }));
     const text = opened.event.beats.map((b) => b.text).join('\n');

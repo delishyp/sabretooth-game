@@ -99,8 +99,29 @@
       if (Reputation) Reputation.add(s, { axis, sign: 1, weightClass, deedId: key, receiptKey: 'rep/' + key, day: s.day });
     }
     function openRequests(s) { return ensure(s).requests.filter((r) => r.state === 'open'); }
+    function tokenStrict() {
+      try {
+        return typeof process !== 'undefined' && process.env && typeof process.env.NODE_TEST_CONTEXT === 'string' && process.env.NODE_TEST_CONTEXT.length > 0;
+      } catch (e) { return false; }
+    }
+    function placeName(name, before) {
+      const raw = String(name || '');
+      if (!/^The /.test(raw)) return raw;
+      const prev = String(before || '').replace(/\s+$/, '');
+      if (!prev) return raw;
+      return /[A-Za-z,]/.test(prev.charAt(prev.length - 1)) ? 'the ' + raw.slice(4) : raw;
+    }
     function text(id, vars) {
-      return String(COPY[id] || '').replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null && vars[k] !== '' ? String(vars[k]) : m));
+      const raw = String(COPY[id] || '');
+      return raw.replace(/\{(\w+)\}/g, (m, k, offset, src) => {
+        if (vars && vars[k] != null && vars[k] !== '') {
+          let value = String(vars[k]);
+          if (k === 'regionName' || k === 'zoneName' || k === 'region' || k === 'place') value = placeName(value, String(src).slice(0, offset));
+          return value;
+        }
+        if (tokenStrict()) throw new Error('unfilled token ' + m + ' in ' + id);
+        return '';
+      }).replace(/[ \t]{2,}/g, ' ').replace(/\s+([.,])/g, '$1').trim();
     }
     function nameOf(s, id) { return (s.npcs && s.npcs[id] && s.npcs[id].name) || ''; }
     function regionName(s, id) {
@@ -108,13 +129,15 @@
       return id || '';
     }
     function askLine(s, row) {
+      const region = regionName(s, row.region);
       const vars = {
         askerName: nameOf(s, row.askerId),
         preySize: row.preySize || '',
-        regionName: regionName(s, row.region),
+        regionName: region,
         targetName: nameOf(s, row.targetId),
         cubName: nameOf(s, row.cubId) || row.cubName || ''
       };
+      if (row.kind === 'find_cub' && !region) return text('requests.ask.find_cub.noRegion', vars);
       return text('requests.ask.' + row.kind, vars);
     }
 

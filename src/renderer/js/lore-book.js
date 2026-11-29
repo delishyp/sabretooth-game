@@ -25,14 +25,16 @@
   const copy = load();
   const HOW = (copy.templates && copy.templates.how) || {};
   const LEARNED = Object.assign({}, (copy.templates && copy.templates.learned) || {}, (copy.templates && copy.templates.learned_proposed) || {});
+  function loadFallbacks() {
+    if (typeof require === 'function') {
+      try { return require('../data/lore-fallbacks.json'); } catch (e) { /* browser */ }
+    }
+    return { learned: {}, rumour_told: {}, titles: {} };
+  }
+  const FALLBACKS = loadFallbacks();
 
   function fill(text, vars) {
     return String(text || '').replace(/\{(\w+)\}/g, (match, key) => (vars && vars[key] != null && vars[key] !== '' ? String(vars[key]) : match));
-  }
-  function kindOf(id) {
-    const raw = String(id || '');
-    const known = Object.keys(LEARNED).sort((a, b) => b.length - a.length);
-    return known.find((key) => raw === key || raw.indexOf(key) >= 0) || '';
   }
   function ensure(state) {
     if (!state.directory || typeof state.directory !== 'object') state.directory = {};
@@ -49,18 +51,21 @@
       });
     }
     const knowledge = (state.worldMemory && state.worldMemory.knowledge) || {};
+    const factRows = (state.worldMemory && state.worldMemory.facts) || [];
     Object.keys(knowledge).forEach((id) => {
       const row = knowledge[id];
       if (!row || state.directory.lore[id]) return;
+      const fact = factRows.find((item) => item && item.factId === id) || null;
       const rumour = row.rumorPride != null || row.rumorDay != null || (row.rumour && row.rumour.state);
       state.directory.lore[id] = {
         section: rumour ? 'rumour' : 'learned',
         factId: id,
-        catIds: row.participantIds || [],
-        regionId: row.regionId || null,
-        prideId: (row.prideIds && row.prideIds[0]) || null,
+        factKind: (fact && fact.kind) || row.kind || null,
+        catIds: row.participantIds || (fact && fact.participants) || [],
+        regionId: row.regionId || (fact && fact.region) || null,
+        prideId: (row.prideIds && row.prideIds[0]) || (fact && fact.prideIds && fact.prideIds[0]) || null,
         day: row.learnedAbsDay || row.day || 0,
-        how: { kind: row.how || (rumour ? 'heard' : 'unknown'), sourceCatId: row.sourceCatId || null, zoneId: row.regionId || null },
+        how: { kind: row.how || (rumour ? 'heard' : 'unknown'), sourceCatId: row.sourceCatId || (fact && fact.sourceId) || null, zoneId: row.regionId || null },
         rumour: rumour ? { true: row.rumour ? row.rumour.true !== false : true, tellers: row.rumour ? row.rumour.tellers || [] : [], state: (row.rumour && row.rumour.state) || 'unconfirmed' } : null,
         seen: false
       };
@@ -71,14 +76,30 @@
     const npc = id && state && state.npcs && state.npcs[id];
     return (npc && npc.name) || '';
   }
-  const TITLES = {
-    scout: 'Scouted a border', seen_by_player: 'Someone you saw', steal: 'A kill you took', aid: 'A cat you helped',
+  const TITLES = Object.assign({
+    scout: 'Scouted a border', seen_by_player: 'A cat you saw', steal: 'A kill you took', aid: 'A cat you helped',
     side: 'A quarrel you joined', spar: 'A play-fight', petition: 'A case you carried', refused_share: 'A kill you kept',
     hunt_steal: 'A fight over a kill', scent_sign: 'Scent you read', watched_meadows: 'The herd you watched',
     hunted_at_meadows: 'A hunt at the meadows'
-  };
-  function inlinePlace(name) {
-    return String(name || '').replace(/^The /, 'the ');
+  }, (FALLBACKS && FALLBACKS.titles) || {});
+  const KIND_ALIAS = { scent: 'scent_sign', scent_sign: 'scent_sign' };
+  function kindKnown(kind) {
+    if (!kind || kind.charAt(0) === '_') return false;
+    return !!(LEARNED[kind] || (FALLBACKS.learned && FALLBACKS.learned[kind]) || (copy.rumour && copy.rumour[kind]));
+  }
+  function kindOf(id, stored) {
+    const explicit = stored && stored.factKind;
+    if (kindKnown(explicit)) return explicit;
+    const raw = String(id || '');
+    const bits = raw.split('/');
+    for (let i = 0; i < bits.length; i++) {
+      const part = bits[i];
+      if (KIND_ALIAS[part]) return KIND_ALIAS[part];
+      if (part === 'region_moment' || part === 'shadow' || part === 'cub') return part;
+      if (kindKnown(part)) return part;
+    }
+    const known = Object.keys(LEARNED).concat(Object.keys(FALLBACKS.learned || {})).filter(kindKnown).sort((a, b) => b.length - a.length);
+    return known.find((key) => raw === key || raw.indexOf(key) >= 0) || explicit || '';
   }
   function varsFor(state, stored) {
     const vars = Object.assign({}, (state && state._loreVars) || {});
@@ -87,52 +108,66 @@
     if (!vars.subjectName) vars.subjectName = catName(state, ids[1]) || vars.name;
     if (!vars.sourceName) vars.sourceName = catName(state, stored && stored.how && stored.how.sourceCatId);
     if (!vars.zoneName && stored && stored.regionId && state && state._regionName) vars.zoneName = state._regionName(stored.regionId) || '';
-    if (vars.zoneName) vars.zoneName = inlinePlace(vars.zoneName);
     if (!vars.pride && stored && stored.prideId) {
       const own = state && state.records && state.records.pride;
       vars.pride = (own && own.id === stored.prideId && own.name) || '';
     }
     return vars;
   }
-  function fallbackBody(kind, vars, rumour) {
-    const zone = vars.zoneName || '';
-    if (kind === 'scout') return 'You scouted a pride border.';
-    if (kind === 'seen_by_player') return zone ? 'You saw a cat at ' + zone + '.' : 'You saw a cat.';
-    if (kind === 'aid' && rumour) {
-      const who = vars.subjectName || 'someone';
-      return zone ? 'A cat told you ' + who + ' stepped in to help someone at ' + zone + '.' : 'A cat told you ' + who + ' stepped in to help someone.';
-    }
-    if (kind === 'aid') return zone ? 'You stepped in to help a cat at ' + zone + '.' : 'You stepped in to help a cat.';
-    return null;
-  }
-  function filled(text, vars) {
+  function tokensFilled(text, vars) {
     let missing = false;
     const body = String(text || '').replace(/\{(\w+)\}/g, (m, k) => {
-      if (!vars || !vars[k]) { missing = true; return m; }
+      if (!vars || vars[k] == null || vars[k] === '') { missing = true; return m; }
       return String(vars[k]);
     });
-    return missing ? null : body;
+    return missing || /\{[A-Za-z]/.test(body) ? null : body;
+  }
+  function ladderLines(kind, rumour, falseTale) {
+    const bank = copy.rumour && copy.rumour[kind];
+    const lines = [];
+    if (rumour) {
+      if (falseTale && bank && bank.false_variant) lines.push(bank.false_variant);
+      else if (bank && bank.told) lines.push(bank.told);
+      const extra = (FALLBACKS.rumour_told && FALLBACKS.rumour_told[kind]) || [];
+      extra.forEach((line) => { if (typeof line === 'string') lines.push(line); });
+    } else {
+      if (LEARNED[kind]) lines.push(LEARNED[kind]);
+      const extra = (FALLBACKS.learned && FALLBACKS.learned[kind]) || [];
+      extra.forEach((line) => lines.push(line));
+    }
+    return lines;
+  }
+  function firstFilled(lines, vars) {
+    for (let i = 0; i < lines.length; i++) {
+      const body = tokensFilled(lines[i], vars);
+      if (body) return body;
+    }
+    return null;
+  }
+  function titleFor(kind) {
+    const mapped = kind && TITLES[kind];
+    return mapped || 'Something you learned';
   }
   function entryText(id, stored, vars) {
     const common = (copy.common_knowledge || []).find((row) => row.id === id);
     if (common) return { title: common.title, body: fill(common.text, vars), how: fill(HOW.common || '', vars) };
-    const kind = kindOf(id);
+    const kind = kindOf(id, stored);
     const rumour = stored && stored.section === 'rumour';
     const bank = rumour && copy.rumour && copy.rumour[kind];
+    const title = titleFor(kind);
     if (rumour) {
-      if (!bank || !bank.told) return null;
-      const falseTale = stored.rumour && stored.rumour.true === false && bank.false_variant;
-      const raw = falseTale ? bank.false_variant : bank.told;
-      const body = filled(raw, vars) || fallbackBody(kind, vars, true);
-      if (!body || /\{[a-zA-Z]+\}/.test(body)) return null;
-      return { title: TITLES[kind] || kind, body, how: filled(HOW.heard || '', vars) || '', struck: !!(stored.rumour && stored.rumour.state === 'false') };
+      const falseTale = !!(stored.rumour && stored.rumour.true === false && bank && bank.false_variant);
+      let body = firstFilled(ladderLines(kind, true, falseTale), vars);
+      if (!body && falseTale) body = firstFilled(ladderLines(kind, true, false), vars);
+      if (!body) return null;
+      const how = tokensFilled(HOW.heard || '', vars) || '';
+      return { title, body, how, struck: !!(stored.rumour && stored.rumour.state === 'false') };
     }
-    const line = LEARNED[kind];
-    if (!line) return null;
-    const body = filled(line, vars) || fallbackBody(kind, vars, false);
-    if (!body || /\{[a-zA-Z]+\}/.test(body)) return null;
-    const how = stored && stored.how && stored.how.kind === 'visited' ? HOW.visited : HOW.unknown;
-    return { title: TITLES[kind] || kind, body, how: filled(how || '', vars) || '' };
+    const body = firstFilled(ladderLines(kind, false, false), vars);
+    if (!body) return null;
+    const howKey = stored && stored.how && stored.how.kind === 'visited' ? HOW.visited : HOW.unknown;
+    const shown = body;
+    return { title: title === shown ? '' : title, body: shown, how: tokensFilled(howKey || '', vars) || '' };
   }
   function book(state, guide) {
     const s = state || {};
@@ -160,15 +195,33 @@
       notes.push({ id, title: place, descriptionKey: 'map.region.' + id + '.description', how: fill(HOW.visited || '', { zoneName: place }) });
     });
     ((s.world && s.world.agreements) || []).forEach((row) => {
-      if (row.state !== 'active') return;
-      notes.push({ id: row.id, title: row.kind, body: fill(LEARNED['agreement_' + row.kind] || HOW.unknown || '', vars), how: HOW.council || '' });
+      if (row.state && row.state !== 'active') return;
+      const kind = String(row.kind || '').replace(/^agreement_/, '');
+      const agreeVars = Object.assign({}, vars, {
+        pride: row.pride || vars.pride || '',
+        zoneName: row.zoneName || vars.zoneName || ''
+      });
+      const body = firstFilled(ladderLines('agreement_' + kind, false, false), agreeVars);
+      if (!body) return;
+      const title = titleFor(kind);
+      const how = tokensFilled(HOW.council || '', agreeVars) || 'You heard it at the council.';
+      notes.push({ id: row.id, title: title === body ? '' : title, body, how });
     });
+    function once(entries) {
+      const seen = new Set();
+      return entries.filter((row) => {
+        const key = (row.title || '') + '\n' + (row.body || '');
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
     const heading = guide && guide.heading;
     return [
       { id: 'common', title: sections.common || '', entries: common, empty: empty.common || '' },
-      { id: 'learned', title: sections.learned || '', entries: learned, empty: empty.learned || '' },
-      { id: 'rumours', title: sections.rumour || '', entries: rumours, empty: empty.rumour || '' },
-      { id: 'notes', title: sections.notes || '', entries: notes, empty: empty.notes || '' },
+      { id: 'learned', title: sections.learned || '', entries: once(learned), empty: empty.learned || '' },
+      { id: 'rumours', title: sections.rumour || '', entries: once(rumours), empty: empty.rumour || '' },
+      { id: 'notes', title: sections.notes || '', entries: once(notes), empty: empty.notes || '' },
       { id: 'guide', title: heading || '', entries: (guide && guide.entries) || [] }
     ];
   }

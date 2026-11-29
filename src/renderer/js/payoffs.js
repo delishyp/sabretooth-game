@@ -40,11 +40,18 @@
   ];
   const PRIDES = { highcrag: true, bonefield: true, mistwood: true };
 
+  function placeName(name, before) {
+    const raw = String(name || '');
+    if (!/^The /.test(raw)) return raw;
+    const prev = String(before || '').replace(/\s+$/, '');
+    if (!prev) return raw;
+    return /[A-Za-z,]/.test(prev.charAt(prev.length - 1)) ? 'the ' + raw.slice(4) : raw;
+  }
   function fill(text, vars) {
     return String(text || '').replace(/\{(\w+)\}/g, (m, k, offset, src) => {
       if (!vars || !Object.prototype.hasOwnProperty.call(vars, k) || vars[k] == null || vars[k] === '') return m;
       let value = String(vars[k]);
-      if (k === 'zoneName' && /\S/.test(String(src).slice(0, offset))) value = value.replace(/^The /, 'the ');
+      if (k === 'zoneName' || k === 'region' || k === 'regionName' || k === 'place') value = placeName(value, String(src).slice(0, offset));
       return value;
     });
   }
@@ -118,8 +125,19 @@
     return Object.keys(block || {}).map((id) => ({
       id,
       label: fill(block[id].label, vars),
-      text: fill(block[id].text, vars)
+      text: fill(block[id].text, vars),
+      beats: rowBeats(block[id], npc, vars)
     }));
+  }
+  function playReply(p, beats) {
+    if (!beats || !beats.length) return false;
+    p.beats = beats;
+    p.beatIndex = 0;
+    p.choices = [];
+    p.summary = '';
+    p.resultLine = '';
+    p.replyFromParts = true;
+    return true;
   }
   function seekingFact(s) {
     return Object.keys(knowledge(s)).find((id) => id.includes('/player_seeking_company/'));
@@ -184,8 +202,11 @@
       npc.lastRegion = zone.id;
       if (!s.records) s.records = {};
       s.records.rendezvous = { catId: npc.id, zoneId: zone.id, zoneName: zone.name, day: s.day + 1, met: false, prevRegion: before };
+      const row = visibleRow(block.ask_meet.text, npc);
+      if (row && playReply(p, rowBeats(row, npc, vars))) { s.phase = 'eventResult'; return { state: s }; }
       p.summary = oneLine(block.ask_meet.text, npc, vars);
     } else if (choiceId === 'say_goodbye') {
+      if (playReply(p, rowBeats(block.say_goodbye, npc, vars))) { s.phase = 'eventResult'; return { state: s }; }
       p.summary = fill(block.say_goodbye.text, vars);
     }
     p.choices = [];
@@ -291,6 +312,10 @@
     }
     if (p.payoffId === '3.3' && choiceId === 'promise_share' && npc && hooks.promiseShare) hooks.promiseShare(s, npc.id);
     if (p.payoffId === '3.3' && choiceId === 'my_kill' && npc && hooks.refuseShare) hooks.refuseShare(s, npc);
+    if (picked && picked.beats && picked.beats.length && playReply(p, picked.beats)) {
+      s.phase = 'eventResult';
+      return { state: s };
+    }
     p.summary = (picked && picked.text) || p.summary || '';
     p.resultLine = '';
     p.choices = [];

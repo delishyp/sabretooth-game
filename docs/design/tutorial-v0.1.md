@@ -83,7 +83,7 @@ Each row is taught by a guided-day step (G#) or a tip that fires at its trigger.
 **C. Systems**
 | System | Tip | Trigger |
 |---|---|---|
-| Needs | `needs` (G1) | first shown need in its warning band. Thirst eases where Water is Available, and the Thirst line is skipped when Thirst is hidden. |
+| Needs | `needs` (G1) | first shown need in its warning band. You drink by ending a day somewhere with water. The Split Rock has none, so travel to drink. The Thirst line is skipped when Thirst is hidden. |
 | Health and injuries | `health`, `injury` | first Health drop; first injury: injuries and going hungry wear Health down, and rest restores it |
 | Regions | (G2) | — |
 | Prides, borders, trespass, patrols | `borders` | first time entering claimed land or meeting a patrol |
