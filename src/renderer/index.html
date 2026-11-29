@@ -58,7 +58,7 @@
     <p class="level-flavour" id="creator-level-flavour"></p>
     <div class="creator-body">
       <div class="creator-preview">
-        <div class="portrait-frame frame-lg is-full" data-portrait-mode="full"><canvas id="creator-canvas" role="img" width="1152" height="864"></canvas></div>
+        <div class="portrait-frame frame-lg is-full" data-portrait-mode="full"><img id="creator-portrait" class="portrait-bitmap" alt="" hidden><canvas id="creator-canvas" role="img" width="1152" height="864"></canvas></div>
         <button type="button" id="creator-expand" class="portrait-expand" data-g="expandCat" data-source="creator-canvas" data-t="portrait.expand"></button>
       </div>
       <div class="creator-side">
@@ -175,6 +175,7 @@
   <div class="cat-viewer-box" role="dialog" aria-modal="true" aria-labelledby="cat-viewer-title">
     <h2 id="cat-viewer-title" data-t="portrait.full"></h2>
     <p id="cat-viewer-name"></p>
+    <img id="cat-viewer-bitmap" class="portrait-bitmap" alt="" hidden>
     <canvas id="cat-viewer-canvas"></canvas>
     <button type="button" id="cat-viewer-close" data-g="closeViewer" data-t="portrait.close"></button>
   </div>
@@ -192,6 +193,7 @@
 <script src="js/nav.js"></script>
 <script src="js/assets.js"></script>
 <script src="js/music.js"></script>
+<script src="js/tiger-stack.js"></script>
 <script src="js/compositor.js"></script>
 <script src="js/portrait-view.js"></script>
 <script src="js/portrait-modes.js"></script>

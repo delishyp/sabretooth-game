@@ -54,7 +54,7 @@ test('compose draws stack with blends, lineart last; elder opacity', async () =>
   assert.strictEqual(C.genesToLayers(g('tawny', 'plain', 'amber'), { lifeStage: 'elder', elderOpacity: 0.8 }).age_elder.opacity, 0.8);
 });
 test('missing layer file is skipped with a warning, not a crash', async () => {
-  const { res, warns } = await run(g('russet', 'faintstripe', 'gold'), {}, ['eye_left.png', 'lineart.png']);
+  const { res, warns } = await run(g('russet', 'spotted', 'gold'), {}, ['eye_left.png', 'lineart.png']);
   assert.deepStrictEqual(res.skipped, ['eye_left', 'lineart']);
   assert.ok(res.drawn.includes('eye_right')); assert.strictEqual(warns.length, 2);
 });

@@ -150,7 +150,67 @@
    * Draws the cat onto opts.canvas. opts: {canvas, loadImage(path)→Promise<img>, dir?, lifeStage?, scars?, createCanvas?(w,h), warn?, tintCache?: Map}.
    * A layer whose file fails to load is skipped with a warning. Returns {drawn:[ids], skipped:[ids]}.
    */
+  const Tiger = (function () {
+    if (typeof TigerStack !== 'undefined') return TigerStack;
+    if (typeof require === 'function') { try { return require('./tiger-stack'); } catch (e) { return null; } }
+    return null;
+  })();
+  const tigerMemo = new Map();
+  let tigerCfg = null;
+  let tigerStripes = null;
+  function tigerSex(opts) {
+    if (opts && (opts.sex === 'female' || opts.sex === 'male')) return opts.sex;
+    const dir = String((opts && opts.dir) || '');
+    return dir.indexOf('female') >= 0 ? 'female' : 'male';
+  }
+  async function tigerBytes(opts, rel) {
+    if (opts.readFile) return opts.readFile(rel);
+    const base = opts.tigerBase || '../../assets/portraits/tiger45';
+    const res = await fetch(base + '/' + rel);
+    if (!res.ok) throw new Error('tiger asset ' + rel);
+    return new Uint8Array(await res.arrayBuffer());
+  }
+  async function paintTiger(coat, opts) {
+    const sex = tigerSex(opts);
+    const key = sex + ':' + coat;
+    let rgba = tigerMemo.get(key);
+    if (!rgba) {
+      const text = (bytes) => new TextDecoder().decode(bytes);
+      if (!tigerCfg) tigerCfg = Tiger.mergeCoat(JSON.parse(text(await tigerBytes(opts, 'stack/coat_settings.json'))));
+      if (!tigerStripes) tigerStripes = JSON.parse(text(await tigerBytes(opts, 'stripe_settings.json'))).coats;
+      const layer = (name) => tigerBytes(opts, 'stack/' + sex + '/layers/' + name);
+      const files = {
+        body: await layer('masks/body.png'),
+        shading: await layer('shading.png'),
+        toe: await layer('toe_weight.png'),
+        mouthAa: await layer('mouth_aa.png'),
+        mouth: await layer('mouth.png'),
+        nose: await layer('nose.png'),
+        claws: await layer('claws.png'),
+        sabers: await layer('sabers_teeth.png'),
+        lineart: await layer('lineart.png'),
+        eyes: await layer('eyes.png'),
+        stripe: await tigerBytes(opts, 'layers/' + sex + '/stripes_tiger45.png'),
+        tip: await tigerBytes(opts, 'layers/' + sex + '/stripes_tiger45_tip.png')
+      };
+      if (tigerCfg.detail[coat]) files.detailS = await layer('pale_detail_s.f32');
+      rgba = await Tiger.renderCoat(coat, tigerCfg, tigerStripes[coat], files);
+      tigerMemo.set(key, rgba);
+    }
+    const canvas = opts.canvas;
+    canvas.width = Tiger.W;
+    canvas.height = Tiger.H;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(Tiger.W, Tiger.H);
+    image.data.set(rgba);
+    ctx.putImageData(image, 0, 0);
+    return { drawn: ['tiger-stack'], skipped: [] };
+  }
   async function compose(manifest, genes, opts) {
+    if (Tiger && opts.lifeStage !== 'cub' && !opts.onlyIds && !opts.legacyStack) {
+      const coat = Tiger.tigerCoatName(genes);
+      if (coat) return paintTiger(coat, opts);
+    }
     const { canvas, loadImage } = opts; const warn = opts.warn || console.warn;
     const [fw, fh] = manifest.size;
     const pixelScale = opts.pixelScale > 0 && opts.pixelScale < 1 ? opts.pixelScale : 1;
@@ -189,5 +249,5 @@
     return { drawn, skipped };
   }
 
-  return { compose, genesToLayers, resolveEyes, tintPixels, blendFor, stackOrder, poseFor, loadPoseManifest, TINTS, STACK, LIFE_STAGES, hexToRgb, mix };
+  return { compose, genesToLayers, resolveEyes, tintPixels, blendFor, stackOrder, poseFor, loadPoseManifest, TINTS, STACK, LIFE_STAGES, hexToRgb, mix, tigerCoatName: Tiger ? Tiger.tigerCoatName : () => null };
 });

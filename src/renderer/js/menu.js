@@ -575,7 +575,7 @@
   let creator = null;               // Creator model
   let pendingSetup = null;          // {style, difficulty, sandboxOptions?} from Begin
   let starting = false;             // guards a double Start
-  const preview = { token: 0, key: null, ms: null, drawn: [], skipped: [], pose: null, poses: new Map(), tints: new Map(), plates: new Map(), bodies: new Map(), log: [], preloadMs: null };
+  const preview = { token: 0, key: null, ms: null, drawn: [], skipped: [], pose: null, poses: new Map(), tints: new Map(), plates: new Map(), bodies: new Map(), tigerPlates: new Map(), tigerThumbs: new Map(), log: [], preloadMs: null, lastPreviewAt: 0 };
   const PREVIEW_SCALE = 0.5;
   const creatorNames = () => (copy.creator && copy.creator.defaultNames) || [];
   const device = () => document.body.dataset.device || 'keyboard';
@@ -735,6 +735,59 @@
     if (look.geneNote) wrap.append(el('p', 'appearance-gentle', traitHint(look.geneNote)));
     return wrap;
   }
+  function coatFromArtLabel(label) {
+    const raw = String(label || '').toLowerCase();
+    const paren = raw.match(/\(([^)]+)\)/);
+    const blob = paren ? paren[1] : raw;
+    if (/black/.test(blob) || /donor/.test(raw)) return 'black';
+    if (/gray|grey/.test(blob)) return 'gray';
+    if (/sandy|orange|gold/.test(blob)) return 'sandy';
+    if (/tan|golden|cream|pale|white/.test(blob)) return 'tan';
+    if (/brown/.test(blob)) return 'brown';
+    return null;
+  }
+  function portraitLabel(id, sex) {
+    if (!id || !window.PortraitView || !portraitReg) return '';
+    const entry = window.PortraitView.entryFor(portraitReg, id, sex || 'female');
+    return (entry && entry.sourceLabel) || '';
+  }
+  /** Painted coat for a faintstripe cat. World-gen look wins; a portrait label fills a missing coat. Rendering only. */
+  function tigerCoatFor(cat) {
+    const lookCoat = (cat && cat.look && cat.look.coat) || (cat && cat.coat);
+    if (lookCoat && lookCoat !== 'ash' && window.Compositor && Compositor.tigerCoatName({ loci: { marking: ['faintstripe', 'faintstripe'], coat: [lookCoat, lookCoat] } })) return lookCoat;
+    return coatFromArtLabel(portraitLabel(cat && cat.portraitId, cat && cat.sex)) || 'tan';
+  }
+  window.__tigerCoatFor = tigerCoatFor;
+  function scheduleTigerThumbs() {
+    if (preview.thumbTimer) return;
+    preview.thumbTimer = setTimeout(() => { preview.thumbTimer = 0; fillTigerThumb(); }, 250);
+  }
+  async function fillTigerThumb() {
+    if (!creator || creator.markings !== 'faintstripe' || performance.now() - preview.lastPreviewAt < 120) {
+      if (creator && creator.markings === 'faintstripe') scheduleTigerThumbs();
+      return;
+    }
+    const swatch = [...document.querySelectorAll('.pic-row .pic i')].find((node) => node.dataset.tigerThumb && !preview.tigerThumbs.get(node.dataset.tigerThumb));
+    if (!swatch) return;
+    const key = swatch.dataset.tigerThumb;
+    const [sex, coat] = key.split('|');
+    try {
+      const genes = Creator.genesFor({ sex, coat, markings: 'faintstripe', eyes: 'amber', oddEyes: 'off', eyeRight: null, traits: { ...Creator.PRESETS.balanced } });
+      const a = await poseAssets(PortraitView.sharedPose(portraitReg));
+      const off = document.createElement('canvas');
+      await Compositor.compose(a.manifest, genes, Object.assign({}, composeOpts(a, off), { sex, lifeStage: 'adult' }));
+      if (preview.tigerPlates && !preview.tigerPlates.has(key)) preview.tigerPlates.set(key, { url: off.toDataURL('image/png'), full: off, drawn: ['tiger-stack'], skipped: [], pose: a.pose });
+      const thumb = document.createElement('canvas');
+      thumb.width = 96; thumb.height = 72;
+      thumb.getContext('2d').drawImage(off, 0, 0, 96, 72);
+      const url = thumb.toDataURL('image/png');
+      preview.tigerThumbs.set(key, url);
+      document.querySelectorAll('.pic-row .pic i').forEach((node) => {
+        if (node.dataset.tigerThumb === key) node.style.backgroundImage = `url("${url}")`;
+      });
+    } catch (e) { /* the chip stays blank rather than falling back to the still */ }
+    if ([...document.querySelectorAll('.pic-row .pic i')].some((node) => node.dataset.tigerThumb && !preview.tigerThumbs.get(node.dataset.tigerThumb))) scheduleTigerThumbs();
+  }
   function paintLookChips() {
     const panel = $('#creator-panel');
     if (!panel) return;
@@ -745,27 +798,22 @@
     const label = (text) => { const p = el('div', 'label', text); p.style.fontSize = '18px'; p.style.fontWeight = '700'; return p; };
     const row = el('div', 'chip-row pic-row');
     const ids = (creator.portraitIds || []).slice(0, 3);
-    const pictureCoat = (id) => {
-      const entry = window.PortraitView && portraitReg ? window.PortraitView.entryFor(portraitReg, id) : null;
-      const label = String((entry && entry.sourceLabel) || '').toLowerCase();
-      const paren = label.match(/\(([^)]+)\)/);
-      const blob = paren ? paren[1] : label;
-      let name = 'Brown';
-      if (/black/.test(blob) || /donor/.test(label)) name = 'Black';
-      else if (/gray|grey/.test(blob)) name = 'Gray';
-      else if (/sandy|orange|gold/.test(blob)) name = 'Sandy';
-      else if (/tan|golden|cream|pale|white/.test(blob)) name = 'Tan';
-      else if (/brown/.test(blob)) name = 'Brown';
-      if (name === 'Pale') name = 'Tan';
-      return name;
-    };
+    const pictureCoat = (id) => coatFromArtLabel(portraitLabel(id)) || 'brown';
+    const tigerChips = creator.markings === 'faintstripe' && creator.coat !== 'ash';
     ids.forEach((id) => {
       const b = el('button', 'pic' + (creator.portraitId === id ? ' is-on' : ''));
       b.type = 'button';
       const swatch = el('i', '');
-      const file = '../../assets/portraits/cats/' + id + '.png';
-      swatch.style.backgroundImage = `url("${file}")`;
-      b.append(swatch, document.createTextNode(pictureCoat(id)));
+      const coatName = pictureCoat(id);
+      if (tigerChips) {
+        const key = creator.sex + '|' + coatName;
+        const cached = preview.tigerThumbs.get(key);
+        swatch.style.backgroundImage = cached ? `url("${cached}")` : 'none';
+        swatch.dataset.tigerThumb = key;
+      } else {
+        swatch.style.backgroundImage = `url("../../assets/portraits/cats/${id}.png")`;
+      }
+      b.append(swatch, document.createTextNode(coatName[0].toUpperCase() + coatName.slice(1)));
       b.addEventListener('click', (ev) => {
         ev.stopPropagation();
         creator = Creator.coerceLook({ ...creator, portraitId: id });
@@ -800,8 +848,11 @@
       });
       buildRow.append(b);
     }
-    box.append(label('Picture'), el('p', 'stand-in', 'Stand-in art'), row, label('Sex'), sexRow, label('Coat'), coatRow, label('Build'), buildRow, el('p', 'muted', 'Changes how the story describes your cat.'));
+    const stand = el('p', 'stand-in', 'Stand-in art');
+    stand.hidden = tigerChips;
+    box.append(label('Picture'), stand, row, label('Sex'), sexRow, label('Coat'), coatRow, label('Build'), buildRow, el('p', 'muted', 'Changes how the story describes your cat.'));
     panel.append(box);
+    if (tigerChips) scheduleTigerThumbs();
   }
   function setLook(key, value) {
     let guard = 0;
@@ -912,6 +963,10 @@
       cap.textContent = 'Stand-in art';
       preview.append(cap);
     }
+    const tigerNow = !!(window.Compositor && Compositor.tigerCoatName && Compositor.tigerCoatName(Creator.genesFor(c)));
+    const previewCap = document.getElementById('stand-in-art');
+    if (previewCap) previewCap.hidden = tigerNow;
+    document.querySelectorAll('.stand-in').forEach((node) => { node.hidden = tigerNow; });
     const nm = Creator.normalizeName(c.name) || t('run.defaultCatName');
     const expand = $('#creator-expand'); if (expand) expand.dataset.name = nm;
     $('#creator-canvas').setAttribute('aria-label', t('creator.preview.alt', { catName: nm, sex: optLabel('sex', c.sex).toLowerCase(),
@@ -958,12 +1013,84 @@
     })().catch((e) => console.warn('portrait preload failed', e));
     return preloading;
   }
+  function portraitBitmap(canvas) {
+    const parent = canvas && canvas.parentElement;
+    if (!parent) return null;
+    let img = parent.querySelector(':scope > img.portrait-bitmap');
+    if (!img) {
+      img = document.createElement('img');
+      img.className = 'portrait-bitmap';
+      img.alt = '';
+      parent.insertBefore(img, canvas);
+    }
+    return img;
+  }
+  function hidePortraitBitmap(canvas) {
+    const img = canvas && canvas.parentElement && canvas.parentElement.querySelector(':scope > img.portrait-bitmap');
+    if (img) { img.hidden = true; img.removeAttribute('src'); }
+    if (canvas) canvas.hidden = false;
+  }
+  /** The browser resamples a CSS-scaled canvas differently from an img. Tiger art is the PNG, shown in an img. */
+  function showPortraitBitmap(canvas, source, mode) {
+    const img = portraitBitmap(canvas);
+    if (!img || !source || !source.toDataURL) return;
+    let png = source;
+    if (mode === 'headshot' && source.width && typeof PortraitView !== 'undefined') {
+      const sex = canvas.dataset.sex || 'female';
+      const head = (typeof PortraitModes !== 'undefined' && PortraitModes.cropFor) ? PortraitModes.cropFor(sex) : { x: 0.5856, y: 0, w: 0.4144, h: 0.5525 };
+      const r = PortraitView.sourceRect(source.width, source.height, head);
+      const crop = document.createElement('canvas');
+      crop.width = r.sw; crop.height = r.sh;
+      crop.getContext('2d').drawImage(source, r.sx, r.sy, r.sw, r.sh, 0, 0, r.sw, r.sh);
+      png = crop;
+    }
+    img.src = png.toDataURL('image/png');
+    img.hidden = false;
+    img.dataset.portraitMode = mode || 'full';
+    canvas.hidden = true;
+    canvas._full = source;
+    canvas._bitmapUrl = source.toDataURL('image/png');
+  }
   async function renderPreview() {
     const c = creator; const key = [c.sex, c.coat, c.markings, c.eyes, c.oddEyes, c.eyeRight, c.portraitId || ''].join('|');
     if (key === preview.key) return;
     preview.key = key; const token = ++preview.token; const t0 = performance.now();
     const cv = $('#creator-canvas');
     try {
+      const tigerGenes = Creator.genesFor(c);
+      if (Compositor.tigerCoatName(tigerGenes)) {
+        // The painted stack's eyes are the frozen layer, so a sex|coat plate is reused when only the eye allele changes.
+        const plateKey = c.sex + '|' + c.coat;
+        const cached = preview.tigerPlates.get(plateKey);
+        if (cached) {
+          const img = portraitBitmap(cv);
+          img.src = cached.url;
+          img.hidden = false;
+          img.dataset.portraitMode = 'full';
+          cv.hidden = true;
+          cv._full = cached.full;
+          cv._bitmapUrl = cached.url;
+          cv.dataset.portraitMode = 'full';
+          cv._portraitId = null; cv.dataset.runtime = '1'; cv.dataset.portraitId = ''; cv.dataset.artGap = '0';
+          preview.lastPreviewAt = performance.now();
+        Object.assign(preview, { ms: performance.now() - t0, drawn: cached.drawn, skipped: cached.skipped, pose: cached.pose, rendered: key });
+          preview.log.push({ key, ms: preview.ms });
+          return;
+        }
+        const a = await poseAssets(PortraitView.sharedPose(portraitReg));
+        const off = document.createElement('canvas');
+        const res = await Compositor.compose(a.manifest, tigerGenes, Object.assign({}, composeOpts(a, off), { sex: c.sex, lifeStage: 'adult' }));
+        if (token !== preview.token) return;
+        showPortraitBitmap(cv, off, 'full');
+        cv.dataset.portraitMode = 'full';
+        cv._portraitId = null; cv.dataset.runtime = '1'; cv.dataset.portraitId = ''; cv.dataset.artGap = '0';
+        preview.tigerPlates.set(plateKey, { url: cv._bitmapUrl, full: cv._full, drawn: res.drawn, skipped: res.skipped, pose: a.pose });
+        preview.lastPreviewAt = performance.now();
+        Object.assign(preview, { ms: performance.now() - t0, drawn: res.drawn, skipped: res.skipped, pose: a.pose, rendered: key });
+        preview.log.push({ key, ms: preview.ms });
+        return;
+      }
+      hidePortraitBitmap(cv);
       if (c.portraitId) {
         const painted = await paintPortrait({ portraitId: c.portraitId, sex: c.sex, name: c.name, look: c, genes: Creator.genesFor(c) }, cv, { mode: 'full', place: 'creator' });
         if (token !== preview.token) return;
@@ -1259,7 +1386,15 @@
   function composeGenes(spec) {
     if (spec && spec.genes && spec.genes.loci) return spec.genes;
     const look = { ...((spec && spec.look) || {}), sex: (spec && spec.sex) || (spec && spec.look && spec.look.sex) || 'female' };
+    const mark = look.markings || (spec && spec.markings);
+    if ((mark === 'faintstripe' || mark === 'tiger') && (!look.coat || look.coat === 'ash')) {
+      look.markings = 'faintstripe';
+      look.coat = tigerCoatFor(spec);
+    }
     if (!look.traits) look.traits = (spec && spec.personality) || { ...Creator.PRESETS.balanced };
+    if (!look.coat) look.coat = 'tan';
+    if (!look.markings) look.markings = 'none';
+    if (!look.eyes) look.eyes = 'amber';
     return Creator.genesFor(look);
   }
   async function paintPortrait(spec, canvas, opts = {}) {
@@ -1275,7 +1410,8 @@
       const cub = !!(art && art.stage === 'cub');
       const stage = art ? art.stage : (spec && (spec.lifeStage || spec.stage));
       if (cub) entry.file = null;
-      const composed = cub || !!(opts.compose && (spec.genes || spec.look)) || (!entry.file && (spec.genes || spec.look));
+      const tiger = Compositor.tigerCoatName(composeGenes(spec));
+      const composed = cub || !!tiger || !!(opts.compose && (spec.genes || spec.look)) || (!entry.file && (spec.genes || spec.look));
       let head = cub ? art.crop : (Modes ? Modes.cropFor(spec) : entry.head);
       let shownId = entry.runtime ? null : entry.id;
       let runtime = entry.runtime;
@@ -1284,7 +1420,12 @@
         try {
           const a = await poseAssets(pose);
           if (!still()) return { ok: true, id: null, runtime: true, stale: true };
-          await Compositor.compose(a.manifest, composeGenes(spec), Object.assign({}, composeOpts(a, off), { lifeStage: stage || 'adult' }));
+          const tigerGenes = composeGenes(spec);
+          const tigerSex = (spec && (spec.sex || (spec.look && spec.look.sex))) || undefined;
+          if (tigerSex) canvas.dataset.sex = tigerSex;
+          await Compositor.compose(a.manifest, tigerGenes, Object.assign({}, composeOpts(a, off), { lifeStage: stage || 'adult', sex: tigerSex }));
+          if (Compositor.tigerCoatName(tigerGenes)) showPortraitBitmap(canvas, off, (opts.mode === 'headshot' || opts.frame === 'head') ? 'headshot' : 'full');
+          else hidePortraitBitmap(canvas);
           shownId = 'composed';
           runtime = true;
         } catch (err) {
@@ -1327,7 +1468,7 @@
       canvas.dataset.artGap = '0';
       canvas._full = off;
       canvas._portraitId = shownId;
-      canvas.dataset.portraitId = shownId && shownId !== 'composed' ? shownId : '';
+      canvas.dataset.portraitId = shownId && shownId !== 'composed' ? shownId : ((spec && spec.portraitId) || '');
       canvas.dataset.runtime = runtime ? '1' : '0';
       const placeMode = Modes && opts.place ? Modes.modeFor(opts.place) : null;
       const mode = placeMode === 'headshot' || opts.frame === 'head' || opts.mode === 'headshot' ? 'headshot' : 'full';
@@ -1359,8 +1500,19 @@
   function openCatViewer(source, name, opener) {
     if (!source) return false;
     const dest = $('#cat-viewer-canvas');
-    dest.width = source.width; dest.height = source.height;
-    dest.getContext('2d').drawImage(source, 0, 0);
+    const viewImg = $('#cat-viewer-bitmap');
+    const full = source._full && source._full.toDataURL ? source._full : null;
+    if (viewImg && (full || (source._bitmapUrl && source.dataset.portraitMode === 'full'))) {
+      viewImg.src = full ? full.toDataURL('image/png') : source._bitmapUrl;
+      viewImg.hidden = false;
+      dest.hidden = true;
+    } else {
+      if (viewImg) viewImg.hidden = true;
+      dest.hidden = false;
+      const paintFrom = full || source;
+      dest.width = paintFrom.width; dest.height = paintFrom.height;
+      dest.getContext('2d').drawImage(paintFrom, 0, 0);
+    }
     $('#cat-viewer-name').textContent = name || '';
     $('#cat-viewer').hidden = false;
     viewerOpener = opener || null;
@@ -1535,7 +1687,7 @@
     }
   });
 
-  // Dev hook used by `--screenshots`; harmless in production.
+  // Dev hook used by `--screenshots`. showTigerProof stays off a packaged build.
   window.__menuDebug = {
     music: () => music.debug(),
     menuLock: () => copy.menuLock,
@@ -1559,6 +1711,100 @@
       else if (s.npcs[slot]) s.npcs[slot].portraitId = id;
       game.render();
       return slot === 'player' ? s.cat.portraitId : s.npcs[slot] && s.npcs[slot].portraitId;
+    },
+    /**
+     * Tracker proof, test-only. Stays on the creator or the game. Does not return to the title.
+     * Run from the Electron window:
+     *   await __menuDebug.showTigerProof({ place: 'creator', sex: 'female', coat: 'tan' })
+     * places: creator, picker, directory, dialogue, event, viewer
+     * The saved marking allele is faintstripe. The picture is the r4.5 painted stack.
+     */
+    showTigerProof: async (opts = {}) => {
+      const coat = opts.coat || 'tan';
+      const sex = opts.sex || 'female';
+      const place = opts.place || 'creator';
+      const traits = { aggression: 50, sociability: 50, boldness: 50, loyalty: 50, curiosity: 50 };
+      const tigerGenes = () => Creator.genesFor({ coat, markings: 'faintstripe', eyes: 'amber', sex, traits, oddEyes: 'off', eyeRight: null });
+      if (place === 'creator' || place === 'picker') {
+        if (state !== 'creator') { openSetup(); setupDispatch('click', 'begin'); }
+        creator = Creator.coerceLook({
+          ...creator, sex, coat, markings: 'faintstripe', eyes: 'amber', oddEyes: 'off', eyeRight: null,
+          rare: coat === 'pale' || coat === 'ash' || !!(creator && creator.rare),
+          staticArt: place === 'picker',
+          portraitId: place === 'picker' && creator && creator.portraitIds ? creator.portraitIds[0] : null,
+          focus: 'coat'
+        });
+        if (coat === 'pale' || coat === 'ash') creator = { ...creator, rare: true, coat };
+        applyCreator();
+        preview.key = '';
+        await renderPreview();
+        return { screen: state, place, coat: creator.coat, markings: creator.markings, gene: Creator.genesFor(creator).loci.marking[0] };
+      }
+      if (!game.state()) {
+        const mainCat = Creator.buildMainCat({
+          sex, coat, markings: 'faintstripe', eyes: 'amber', oddEyes: 'off', eyeRight: null,
+          name: 'Palebrook', traits, rare: true, staticArt: false, portraitId: null
+        }, { newId: () => 'cat_tiger_proof' });
+        mainCat.portraitId = null;
+        await startNewGame({ style: 'standard', difficulty: 'permadeath', mainCat, tutorial: false });
+      }
+      if (!game.state()) return { error: 'no-game', screen: state };
+      const s = game.state();
+      s.cat.genes = tigerGenes();
+      s.cat.sex = sex;
+      s.cat.portraitId = null;
+      const npcId = Object.keys(s.npcs || {})[0] || null;
+      if (npcId) {
+        const n = s.npcs[npcId];
+        n.met = true;
+        n.portraitId = null;
+        n.genes = Creator.genesFor({ coat: opts.npcCoat || 'black', markings: 'faintstripe', eyes: 'gold', sex: n.sex || 'male', traits, oddEyes: 'off', eyeRight: null });
+        n.look = Object.assign({}, n.look, { coat: opts.npcCoat || 'black', markings: 'faintstripe', eyes: 'gold' });
+      }
+      const creatorImg = document.querySelector('#creator-portrait');
+      if (creatorImg) creatorImg.removeAttribute('style');
+      const n = npcId && s.npcs[npcId];
+      game.setState(s);
+      show('game');
+      if (place === 'directory') {
+        const btn = document.querySelector('[data-g="nav"][data-view="cats"]');
+        if (btn) btn.click();
+        else game.render();
+      } else if (place === 'dialogue') {
+        s.phase = 'conversation';
+        s.pending = null;
+        if (!s.conversation) s.conversation = { schema: 1, slotDay: null, sequence: 0, ledger: [], pending: null, cats: {} };
+        s.conversation.pending = { catId: npcId, nodeId: 'opening', transcript: [], showingTerminal: false, presentation: null };
+        game.setState(s);
+        game.render();
+      } else if (place === 'event' || place === 'viewer') {
+        if (n) {
+          s.phase = 'event';
+          s.pending = { eventId: 'slice.meeting.highcrag', kind: 'first_meeting', catId: npcId, catName: n.name, day: s.day, hostile: false, choiceId: null };
+          game.setState(s);
+        }
+        game.render();
+        if (place === 'viewer') {
+          const start = Date.now();
+          let cv = null;
+          while (Date.now() - start < 8000) {
+            cv = document.getElementById('event-head');
+            if (cv && cv._full && cv._full.width) break;
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+          if (cv) openCatViewer(cv, n && n.name);
+        }
+      } else game.render();
+      const live = game.state();
+      const npc = npcId && live.npcs[npcId];
+      return {
+        screen: state, place, npcId, phase: live && live.phase,
+        gene: live && live.cat && live.cat.genes && live.cat.genes.loci.marking[0],
+        playerSex: live && live.cat && live.cat.sex,
+        playerCoat: coat,
+        npcSex: npc && npc.sex,
+        npcCoat: (npc && npc.look && npc.look.coat) || opts.npcCoat || 'black'
+      };
     },
     forceMeeting: (slot) => {
       if (!game || !game.state()) return null;
@@ -1616,6 +1862,7 @@
       show(s);
     }
   };
+  if (window.sabretooth && window.sabretooth.packaged) delete window.__menuDebug.showTigerProof;
 
   // ---------- boot ----------
   applyArt(); applyLive(); pickTagline();

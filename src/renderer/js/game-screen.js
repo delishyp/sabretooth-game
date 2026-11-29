@@ -80,6 +80,14 @@
     if (!land) return;
     land.src = PLATES[kind] || PLATES.hunt;
   }
+  function paintedTiger(cat) {
+    if (!cat || typeof Compositor === 'undefined' || !Compositor.tigerCoatName) return false;
+    if (cat.genes && cat.genes.loci && Compositor.tigerCoatName(cat.genes)) return true;
+    const mark = (cat.look && cat.look.markings) || cat.markings;
+    if (mark !== 'faintstripe' && mark !== 'tiger') return false;
+    const coat = (typeof window !== 'undefined' && window.__tigerCoatFor) ? window.__tigerCoatFor(cat) : ((cat.look && cat.look.coat) || cat.coat || 'tan');
+    return coat !== 'ash' && !!Compositor.tigerCoatName({ loci: { marking: ['faintstripe', 'faintstripe'], coat: [coat, coat] } });
+  }
   function headshotImg(cat) {
     const img = document.createElement('img');
     img.className = 'headshot';
@@ -225,7 +233,7 @@
     frame.className = 'portrait-frame frame-md is-headshot';
     frame.dataset.portraitMode = 'headshot';
     frame.append(cv);
-    if (npc.portraitId) frame.append(headshotImg(npc));
+    if (npc.portraitId && !paintedTiger(npc)) frame.append(headshotImg(npc));
     const name = document.createElement('div');
     name.className = 'event-cast-name';
     name.textContent = npc.name || '';
@@ -236,7 +244,7 @@
     card.append(cast);
     const opts = PortraitModes ? PortraitModes.speakerOpts() : { frame: 'head', mode: 'headshot', place: 'dialogue' };
     const stage = npc.stage || npc.lifeStage || null;
-    if (stage === 'cub' || (!npc.portraitId && (npc.genes || npc.look))) opts.compose = true;
+    if (stage === 'cub' || paintedTiger(npc) || (!npc.portraitId && (npc.genes || npc.look))) opts.compose = true;
     const painted = paint && paint({ look: npc.look, sex: npc.sex, name: npc.name, portraitId: npc.portraitId, genes: npc.genes || null, stage: stage, lifeStage: stage }, cv, opts);
     if (painted && typeof painted.catch === 'function') painted.catch(() => {});
     return cv;
@@ -644,6 +652,12 @@
         const met = Object.values(s.npcs || {}).filter((n) => n.met);
         const ul = el('ul', 'home-cats');
         const player = el('li', 'met-cat');
+        if (paintedTiger(s.cat)) {
+          const mine = el('canvas', 'cat-mini'); mine.id = 'met-player';
+          mine.dataset.sex = s.cat.sex || 'female';
+          ctx.portrait({ look: s.cat.look || s.cat, sex: s.cat.sex, name: s.cat.name, portraitId: null, genes: s.cat.genes || null, stage: s.cat.lifeStage, lifeStage: s.cat.lifeStage }, mine, { frame: 'head', mode: 'headshot', place: 'directory', compose: true }).catch(() => {});
+          player.append(framed(mine, 'sm', 'headshot'));
+        }
         player.append(el('span', '', s.cat.name + ' · ' + t('home.you')));
         ul.append(player);
         for (const n of met) {
@@ -651,7 +665,7 @@
           const li = el('li', 'met-cat');
           const mini = el('canvas', 'cat-mini'); mini.id = 'met-' + n.id;
           const miniOpts = { frame: 'head', mode: 'headshot', place: 'directory' };
-          if (n.stage === 'cub' || (!n.portraitId && (n.genes || n.look))) miniOpts.compose = true;
+          if (n.stage === 'cub' || paintedTiger(n) || (!n.portraitId && (n.genes || n.look))) miniOpts.compose = true;
           ctx.portrait({ look: n.look, sex: n.sex, name: n.name, portraitId: n.portraitId, genes: n.genes || null, stage: n.stage, lifeStage: n.stage }, mini, miniOpts).catch(() => {});
           li.append(framed(mini, 'sm', 'headshot'), btn(n.name, { g: 'selectCat', cat: n.id }, { cls: 'met-name' }));
           li.append(relationMeters(n.id));
@@ -1268,7 +1282,8 @@
       pcv.height = 256;
       const pframe = el('div', 'portrait-frame frame-md is-headshot');
       pframe.dataset.portraitMode = 'headshot';
-      pframe.append(pcv, headshotImg({ portraitId: s.cat.portraitId || PLAYER_STILL, name: s.cat.name }));
+      pframe.append(pcv);
+      if (!paintedTiger(s.cat)) pframe.append(headshotImg({ portraitId: s.cat.portraitId || PLAYER_STILL, name: s.cat.name }));
       playerCast.append(pframe, el('div', 'event-cast-name', s.cat.name));
       card.append(playerCast);
       const catSpec = { genes: s.cat.genes, sex: s.cat.sex, name: s.cat.name, portraitId: s.cat.portraitId, look: s.cat, stage: s.cat.lifeStage, lifeStage: s.cat.lifeStage };
@@ -1547,7 +1562,18 @@
     function meetCast(cat, player) {
       const cast = el('div', 'event-cast' + (player ? ' is-player' : ' is-speaker'));
       const frame = el('div', 'portrait-frame frame-md is-headshot');
-      frame.append(headshotImg({ portraitId: (cat && cat.portraitId) || (player ? PLAYER_STILL : ''), name: cat && cat.name }));
+      frame.dataset.portraitMode = 'headshot';
+      if (paintedTiger(cat) && ctx.portrait) {
+        const cv = el('canvas', 'event-portrait');
+        frame.append(cv);
+        const stage = (cat && (cat.stage || cat.lifeStage)) || null;
+        ctx.portrait({
+          look: cat && cat.look, sex: cat && cat.sex, name: cat && cat.name,
+          portraitId: null, genes: cat && cat.genes, stage, lifeStage: stage
+        }, cv, { frame: 'head', mode: 'headshot', place: 'dialogue', compose: true }).catch(() => {});
+      } else {
+        frame.append(headshotImg({ portraitId: (cat && cat.portraitId) || (player ? PLAYER_STILL : ''), name: cat && cat.name }));
+      }
       cast.append(frame, el('div', 'event-cast-name', (cat && cat.name) || ''));
       if (!player) cast.append(el('p', 'speaker-mood', 'Friendly'));
       return cast;

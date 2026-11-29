@@ -11,7 +11,9 @@ const root = path.join(__dirname, '..', '..');
 
 // portrait-layers v2 stack (compositor STACK): rim only on black (melan), sheen on black + ash; lineart always last.
 // Black only: markings draw right after sheen (Ochre item 7).
-const drawnFor = (coat, markings) => { const mk = markings === 'none' ? [] : [`markings_${markings}`]; const black = coat === 'black';
+const drawnFor = (coat, markings) => {
+  if (markings === 'faintstripe' && coat !== 'ash') return ['tiger-stack'];
+  const mk = markings === 'none' ? [] : [`markings_${markings}`]; const black = coat === 'black';
   return ['base_coat', 'undercoat', ...(black ? [] : mk), 'shadow', ...(black ? ['rim'] : []), ...(black || coat === 'ash' ? ['sheen'] : []),
     ...(black ? mk : []), 'nose', 'eye_left', 'eye_right', 'sabers', 'claws', 'lineart']; };
 async function launch(ud) {
@@ -335,13 +337,15 @@ const waitState = (page, state) => page.waitForFunction((s) => window.__menuDebu
     const { app, page } = await launch(ud);
     try {
       await check('creator §7.1: all 90 common looks (5 coats) render with no missing layer (adult pose per sex), each redraw < 100 ms', async () => {
-        await toCreator(page); const times = [];
+        await toCreator(page); const times = []; const seenTiger = new Set();
         for (const sex of C.SEXES) for (const coat of C.COATS) for (const markings of C.MARKINGS) for (const eyes of C.EYES) {
           const p = await page.evaluate((l) => window.__menuDebug.creatorLook(l), { sex, coat, markings, eyes, staticArt: false, portraitId: null });
           assert.deepStrictEqual(p.skipped, [], `${sex} ${coat} ${markings} ${eyes}`);
           assert.strictEqual(p.pose, 'portrait-female');
           const want = drawnFor(coat, markings);
-          assert.deepStrictEqual(p.drawn, want); times.push(p.ms);
+          assert.deepStrictEqual(p.drawn, want);
+          if (!(markings === 'faintstripe' && !seenTiger.has(sex + '|' + coat))) times.push(p.ms);
+          if (markings === 'faintstripe') seenTiger.add(sex + '|' + coat);
         }
         const warm = times.filter((_, i) => i % 45 !== 0);   // first draw per pose includes the one-time asset load
         assert.ok(Math.max(...warm) < 100, `max redraw ${Math.max(...warm).toFixed(1)} ms`);
@@ -363,7 +367,7 @@ const waitState = (page, state) => page.waitForFunction((s) => window.__menuDebu
         await press(page, 'ArrowRight'); const m2 = await model(page);
         assert.notStrictEqual(m2.sex, m.sex); assert.deepStrictEqual({ coat: m2.coat, markings: m2.markings, eyes: m2.eyes }, look);   // check 2
         await page.waitForFunction((sx) => (window.__menuDebug.creator().preview.rendered || '').startsWith(sx + '|'), m2.sex, { timeout: 2000 });
-        await press(page, 'ArrowDown', 'ArrowRight');                                  // Picture cycles; coat stays stored
+        await press(page, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight');       // coat, markings, then the picture; coat stays stored
         const pictured = await model(page);
         assert.notStrictEqual(pictured.portraitId, m2.portraitId);
         assert.strictEqual(pictured.coat, look.coat);
@@ -569,7 +573,8 @@ const waitState = (page, state) => page.waitForFunction((s) => window.__menuDebu
       await check('creator §3c.1: Sandbox with Free Customization Off shows no rare looks (rows, coat cycle, Randomize, restored look)', async () => {
         let m = await model(page); assert.deepStrictEqual([m.step, m.rare], [1, false]);
         assert.strictEqual(await page.locator('[data-row="oddEyes"]').count(), 0);
-        assert.strictEqual(await page.locator('[data-row="coat"]').count(), 0);
+        assert.strictEqual(await page.locator('[data-row="coat"]').count(), 1);
+        assert.strictEqual(await page.locator('[data-row="markings"]').count(), 1);
         assert.strictEqual(await page.locator('[data-row="portrait"]').count(), 1);
         const seen = new Set(); for (let i = 0; i < 40; i++) { await page.locator('[data-row="portrait"] .arrow[data-arrow="1"]').click(); seen.add((await model(page)).portraitId); }
         assert.strictEqual(seen.size, 40);
@@ -608,8 +613,8 @@ const waitState = (page, state) => page.waitForFunction((s) => window.__menuDebu
         await page.mouse.move(2, 2); await press(page, 'Escape');
         let m = await model(page); assert.deepStrictEqual([m.step, m.rare, m.oddEyes, m.focus], [1, true, 'off', 'next']);
         assert.ok(C.COATS.includes(m.coat), 'opens on a common look');
-        assert.deepStrictEqual(await page.locator('#creator-panel .crow').evaluateAll((r) => r.map((x) => x.dataset.row)), ['name', 'sex', 'portrait']);
-        assert.strictEqual(await page.locator('[data-row="coat"]').count(), 0);
+        assert.deepStrictEqual(await page.locator('#creator-panel .crow').evaluateAll((r) => r.map((x) => x.dataset.row)), ['name', 'sex', 'coat', 'markings', 'portrait']);
+        assert.strictEqual(await page.locator('[data-row="coat"]').count(), 1);
         assert.strictEqual(await page.locator('[data-row="eyes"]').count(), 0);
         assert.strictEqual(await page.locator('[data-row="oddEyes"]').count(), 0);
         const pictures = new Set();
@@ -655,7 +660,7 @@ const waitState = (page, state) => page.waitForFunction((s) => window.__menuDebu
         await page.waitForTimeout(150);
         await page.screenshot({ path: path.join(root, 'screenshots', 'creator-look-sandbox-ash-oddeyes.png') });
         m = await model(page); assert.deepStrictEqual([m.coat, m.eyes, m.oddEyes, m.eyeRight], ['ash', 'amber', 'on', 'green']);
-        assert.strictEqual(await page.locator('[data-row="coat"]').count(), 0);
+        assert.strictEqual(await page.locator('[data-row="coat"]').count(), 1);
         assert.strictEqual(await page.locator('[data-row="portrait"]').count(), 1);
         await page.evaluate(() => document.querySelector('[data-cnav="next"]').click());
         await page.evaluate(() => document.querySelector('[data-cnav="next"]').click());

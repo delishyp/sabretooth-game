@@ -286,7 +286,7 @@
       return ['tab:body', 'tab:mind', 'tab:social', 'tab:lineage', ...picks];
     }
     if (st.step === 4) return [];
-    if (st.staticArt) return ['name', 'sex', 'portrait'];
+    if (st.staticArt) return ['name', 'sex', 'coat', 'markings', 'portrait'];
     const eyes = st.rare && st.oddEyes === 'on' ? ['eyeLeft', 'eyeRight'] : ['eyes'];
     return ['name', 'sex', 'coat', 'markings', ...eyes, ...(st.rare ? ['oddEyes'] : [])];
   }

@@ -87,11 +87,22 @@ body:has(.screen[data-screen="load"].active) #bg {
   padding: 12px !important;
 }
 .screen[data-screen="creator"] .creator-preview canvas,
-.screen[data-screen="creator"] #creator-canvas {
+.screen[data-screen="creator"] #creator-canvas,
+.screen[data-screen="creator"] img.portrait-bitmap {
   width: 100% !important;
   height: auto !important;
   max-height: 52vh !important;
   object-fit: contain !important;
+  background: #0c0907;
+}
+img.portrait-bitmap[hidden], canvas[hidden] { display: none !important; }
+.portrait-frame > img.portrait-bitmap { width: 100%; height: 100%; object-fit: contain; display: block; background: #0c0907; }
+.portrait-frame.is-headshot img.portrait-bitmap {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+  background: #0c0907;
 }
 .screen[data-screen="creator"] .creator-side { flex: 1 1 auto !important; width: auto !important; min-width: 0 !important; display: flex !important; flex-direction: column !important; }
 .screen[data-screen="creator"] #creator-step { position: sticky; top: 0; z-index: 2; background: #1c140f; padding-bottom: 8px; }

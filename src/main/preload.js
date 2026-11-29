@@ -1,8 +1,10 @@
 /** Preload: the only bridge between renderer and main (contextIsolation on). */
 const { contextBridge, ipcRenderer } = require('electron');
 const call = (ch, payload) => ipcRenderer.invoke(ch, payload);
+const packaged = process.argv.includes('--sabretooth-packaged=1');
 
 contextBridge.exposeInMainWorld('sabretooth', {
+  packaged,
   menu: {
     newGame: ({ style, difficulty, level, replaceRunId, sandboxOptions, mainCat, tutorial }) => call('menu:newGame', { style, difficulty, level, replaceRunId, sandboxOptions, mainCat, tutorial }),
     loadSave: (runId, saveId) => call('menu:loadSave', { runId, saveId }),
