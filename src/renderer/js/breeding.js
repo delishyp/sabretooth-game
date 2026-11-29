@@ -303,11 +303,14 @@
     if (!state.records.pregnancies) state.records.pregnancies = [];
     if (!state.records.litters) state.records.litters = [];
     const book = state.records.breeding;
-    if (book && book.ai && book.ai.kin && !book.ai.kin.rngFromWorldSeed) {
-      const seed = worldSeedOf(state);
-      book.ai.kin.worldSeed = seed;
-      book.ai.kin.rngState = aiRngSeed(seed, state.day || 1);
-      book.ai.kin.rngFromWorldSeed = true;
+    if (book && book.ai) {
+      ensureStoredAi(book.ai, worldSeedOf(state));
+      if (!book.ai.kin.rngFromWorldSeed) {
+        const seed = worldSeedOf(state);
+        book.ai.kin.worldSeed = seed;
+        book.ai.kin.rngState = aiRngSeed(seed, state.day || 1);
+        book.ai.kin.rngFromWorldSeed = true;
+      }
     }
     return state;
   }
@@ -563,6 +566,8 @@
     const worldSeed = worldSeedOf(state);
     const seeded = aiRngSeed(worldSeed, day);
     if (!book.ai) book.ai = storeAiWorld(createAiWorld(normalizeSlots(slots), null, seeded));
+    else if (typeof book.ai !== 'object' || Array.isArray(book.ai)) book.ai = {};
+    ensureStoredAi(book.ai, seeded);
     const kin = book.ai.kin;
     kin.worldSeed = worldSeed >>> 0;
     kin.rngFromWorldSeed = true;
@@ -623,6 +628,60 @@
   function freshKin(seed) {
     return { nextId: 0, parents: {}, rngState: (seed >>> 0) || 1, pairUps: 0 };
   }
+  function plainObject(value) {
+    return !!value && typeof value === 'object' && !Array.isArray(value);
+  }
+  function parentSource(stored) {
+    const world = stored && stored.world;
+    if (!plainObject(world)) return null;
+    if (plainObject(world.parents)) return world;
+    if (plainObject(world.data) && plainObject(world.data.parents)) return world.data;
+    return null;
+  }
+  function maxParentId(parents) {
+    let max = 0;
+    for (const key of Object.keys(parents || {})) {
+      const n = Number(key);
+      if (Number.isFinite(n) && n > max) max = n;
+    }
+    return max;
+  }
+  function copyKinFields(kin, from) {
+    if (!from) return;
+    if (plainObject(from.parents)) kin.parents = from.parents;
+    if (from.nextId != null && Number.isFinite(Number(from.nextId))) kin.nextId = Number(from.nextId);
+    if (from.rngState != null && Number.isFinite(Number(from.rngState))) kin.rngState = Number(from.rngState);
+    if (from.pairUps != null && Number.isFinite(Number(from.pairUps))) kin.pairUps = Number(from.pairUps);
+  }
+  function ensureStoredAi(stored, seed) {
+    if (!plainObject(stored)) return;
+    const seeded = (seed >>> 0) || 1;
+    if (!plainObject(stored.kin)) {
+      const kin = freshKin(seeded);
+      copyKinFields(kin, parentSource(stored));
+      stored.kin = kin;
+    }
+    const kin = stored.kin;
+    if (!plainObject(kin.parents)) {
+      kin.parents = {};
+      const from = parentSource(stored);
+      if (from && plainObject(from.parents)) kin.parents = from.parents;
+    }
+    const covered = maxParentId(kin.parents);
+    if (kin.nextId == null || !Number.isFinite(Number(kin.nextId)) || Number(kin.nextId) < covered) kin.nextId = covered;
+    else kin.nextId = Number(kin.nextId);
+    if (kin.rngState == null || !Number.isFinite(Number(kin.rngState))) kin.rngState = seeded;
+    if (kin.pairUps == null || !Number.isFinite(Number(kin.pairUps))) kin.pairUps = 0;
+    if (!plainObject(stored.prides)) stored.prides = { highcrag: [], bonefield: [], mistwood: [] };
+    for (const pride of ['highcrag', 'bonefield', 'mistwood']) {
+      if (!Array.isArray(stored.prides[pride])) stored.prides[pride] = [];
+    }
+    if (!Array.isArray(stored.pool)) stored.pool = [];
+    if (!plainObject(stored.regs)) stored.regs = { highcrag: 4, bonefield: 3, mistwood: 3 };
+    for (const pride of ['highcrag', 'bonefield', 'mistwood']) {
+      if (stored.regs[pride] == null) stored.regs[pride] = { highcrag: 4, bonefield: 3, mistwood: 3 }[pride];
+    }
+  }
   function hydrateKin(data, externalRng) {
     if (!data || typeof data !== 'object') data = freshKin(1);
     if (!data.parents || typeof data.parents !== 'object' || Array.isArray(data.parents)) data.parents = {};
@@ -678,7 +737,15 @@
       world: hydrateKin(stored.kin)
     };
   }
-  function simCat(world, sex, age, sire, dam, born, contentment) {
+  function aiGeneration(cat) {
+    const n = cat && Number(cat.generation);
+    return Number.isFinite(n) && n >= 1 ? n : 1;
+  }
+  function aiCubGeneration(dam, roster) {
+    const sire = roster && dam && dam.mate != null ? roster.find((row) => row.id === dam.mate) : null;
+    return Math.max(aiGeneration(dam), aiGeneration(sire)) + 1;
+  }
+  function simCat(world, sex, age, sire, dam, born, contentment, generation) {
     const rng = world.rng;
     const closeP = born ? 0.3 : 0.15;
     let close = 0;
@@ -688,7 +755,10 @@
     return {
       id: world.add(sire, dam), sex, age, mate: null, preg: 0, born: !!born,
       close, hostile, role: rng() < 0.5 ? 5 : 0, loy: born ? 4 : 0,
-      c: contentment == null ? 60 : contentment, low: 0, alive: true, player: false, warned: 0
+      c: contentment == null ? 60 : contentment, low: 0, alive: true, player: false, warned: 0,
+      generation: generation == null ? 1 : generation,
+      sireId: sire == null ? null : sire,
+      damId: dam == null ? null : dam
     };
   }
   function simFertile(cat) { return cat.age >= 8 && cat.age <= (cat.sex === 'F' ? 44 : 48); }
@@ -796,7 +866,7 @@
         const born = [];
         for (const cat of cats) {
           if (!cat.preg) continue;
-          for (let i = 0; i < cat.preg; i++) born.push(simCat(box.world, rng() < 0.5 ? 'M' : 'F', 0, cat.mate, cat.id, true, 60));
+          for (let i = 0; i < cat.preg; i++) born.push(simCat(box.world, rng() < 0.5 ? 'M' : 'F', 0, cat.mate, cat.id, true, 60, aiCubGeneration(cat, cats)));
           cat.preg = 0;
         }
         cats = cats.concat(born);
@@ -877,7 +947,7 @@
           const born = [];
           for (const cat of cats) {
             if (!cat.preg) continue;
-            for (let i = 0; i < cat.preg; i++) born.push(simCat(world, rng() < 0.5 ? 'M' : 'F', 0, cat.mate, cat.id, true, 60));
+            for (let i = 0; i < cat.preg; i++) born.push(simCat(world, rng() < 0.5 ? 'M' : 'F', 0, cat.mate, cat.id, true, 60, aiCubGeneration(cat, cats)));
             cat.preg = 0;
           }
           cats = cats.concat(born);

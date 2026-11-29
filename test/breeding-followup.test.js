@@ -438,6 +438,70 @@ test('assertPlainState names a planted function, and the other forbidden values'
   assert.doesNotThrow(() => Slice.assertPlainState({ ok: true, list: [1, null], child: { n: 2 } }));
 });
 
+test('a mid-run AI world with no kin, partial kin, or an empty world ticks through day 242', () => {
+  const regs = { highcrag: 4, bonefield: 3, mistwood: 3 };
+  const prides = () => ({ highcrag: [], bonefield: [], mistwood: [] });
+  const fixtures = {
+    'no kin': { world: {}, prides: prides(), pool: [], regs },
+    'partial kin': { kin: { parents: { 3: [1, 2] } }, prides: prides(), pool: [], regs },
+    'empty world': {},
+    'partial world parents': { world: { parents: { 2: [null, null] }, nextId: 2 }, prides: prides(), pool: [], regs }
+  };
+  for (const [label, ai] of Object.entries(fixtures)) {
+    const state = {
+      seed: 11, day: 1, absDay: 1,
+      cat: { catId: 'c1', ageSeasons: 12, lifeStage: 'adult' },
+      npcs: {},
+      map: { claims: {}, discovered: [], visited: [], blockedEdges: {} },
+      records: { pride: { id: 'pride-gap', name: 'Gap' }, breeding: { ai: JSON.parse(JSON.stringify(ai)) } }
+    };
+    Breeding.migrateSave(state);
+    Slice.assertPlainState(state);
+    assert.ok(state.records.breeding.ai.kin, label + ' kin');
+    assert.strictEqual(state.records.breeding.ai.kin.worldSeed, 11, label);
+    for (let n = 0; n < 260 && state.day < 242; n++) {
+      assert.doesNotThrow(() => Breeding.onDay(state, { slots: [] }), label + ' day ' + state.day);
+      Slice.assertPlainState(state);
+      state.day += 1;
+      state.absDay = state.day;
+    }
+    assert.ok(state.day >= 242, label + ' stopped at ' + state.day);
+    assert.strictEqual(typeof state.records.breeding.ai.kin.rngState, 'number', label);
+    assert.ok(!state.records.breeding.ai.world || typeof state.records.breeding.ai.world !== 'function');
+  }
+  const partial = fixtures['partial kin'];
+  assert.deepStrictEqual(Breeding.migrateSave({
+    seed: 11, day: 21,
+    cat: { catId: 'c1' }, npcs: {},
+    records: { breeding: { ai: JSON.parse(JSON.stringify(partial)) } }
+  }).records.breeding.ai.kin.parents, { 3: [1, 2] });
+
+  const bornFrom = {
+    kin: { parents: { 1: [null, null], 2: [null, null] }, nextId: 2, rngState: 1, pairUps: 0 },
+    prides: {
+      highcrag: [
+        { id: 1, sex: 'F', age: 16, mate: 2, preg: 1, alive: true, generation: 1, sireId: null, damId: null },
+        { id: 2, sex: 'M', age: 16, mate: 1, preg: 0, alive: true, generation: 1, sireId: null, damId: null }
+      ],
+      bonefield: [], mistwood: []
+    },
+    pool: [], regs
+  };
+  const birth = {
+    seed: 11, worldSeed: 11, day: 21, absDay: 21,
+    cat: { catId: 'c1', ageSeasons: 12, lifeStage: 'adult' }, npcs: {},
+    records: { pride: { id: 'pride-gap' }, breeding: { ai: bornFrom } }
+  };
+  Breeding.migrateSave(birth);
+  Breeding.onDay(birth, { slots: [] });
+  const cub = birth.records.breeding.ai.prides.highcrag.find((cat) => cat.age === 0);
+  assert.ok(cub, 'summer tick did not record the cub');
+  assert.strictEqual(cub.generation, 2);
+  assert.strictEqual(cub.damId, 1);
+  assert.strictEqual(cub.sireId, 2);
+  Slice.assertPlainState(birth);
+});
+
 test('bumpOvercrowding records the day it checked', () => {
   const row = Breeding.bumpOvercrowding({ seasonsOver: 0, lastCheck: null }, 9, 2, 21);
   assert.strictEqual(row.lastCheck, 21);
