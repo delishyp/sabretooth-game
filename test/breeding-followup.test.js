@@ -1,0 +1,254 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const Slice = require('../src/renderer/js/slice');
+const Breeding = require('../src/renderer/js/breeding');
+const Traits = require('../src/renderer/js/cat-traits');
+
+const D = path.join(__dirname, '../src/renderer/data');
+const j = (f) => JSON.parse(fs.readFileSync(path.join(D, f), 'utf8'));
+const events = j('events/slice-1.json');
+const E = Slice.create({
+  map: j('map.json'), rules: j('slice-rules.json'), events,
+  slots: j('world-slots.json'), nameData: j('names/names.json'),
+  looks: { coats: ['tan'], markings: ['none'], eyes: ['amber'] },
+  conversation: j('events/recurring-conversation.json'),
+  encounters: j('events/encounters-v0.2.json'),
+  borderPolicy: j('events/faction-proof-reconciled.json'),
+  firstSeason: j('events/first-season-v0.6.2.json'),
+  sampleBeats: j('events/sample-beats.json')
+});
+const player = { catId: 'c1', name: 'Ravenmark', sex: 'female', lifeStage: 'adult', ageSeasons: 12, genes: {}, scars: [] };
+
+function quiet(s) {
+  s.usedEvents = (events.events || events).filter((row) => row && row.kind === 'region').map((row) => row.id);
+  s.phase = 'day';
+  s.pending = null;
+  s.dead = null;
+  s.over = false;
+}
+
+function starve(s) {
+  s.needs = { health: 5, hunger: 0, thirst: 80, energy: 80 };
+  s.counters = { starving: 3, parched: 0 };
+}
+
+test('the season boundary accepts the slots file and an old save steps past day 21 and day 41', () => {
+  const founding = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/presentation-same-save/founding.json'), 'utf8'));
+  const crossed = (day) => {
+    const s = E.migrate(JSON.parse(JSON.stringify(founding)));
+    s.day = day;
+    s.needs = { health: 80, hunger: 80, thirst: 80, energy: 80 };
+    s.counters = { starving: 0, parched: 0 };
+    quiet(s);
+    const next = E.act(s, { type: 'rest' }).state;
+    assert.ok(next.day > day);
+    assert.ok(next.records.breeding && next.records.breeding.ai, 'season tick did not build the world');
+    return next;
+  };
+  crossed(21);
+  crossed(41);
+  const old = E.migrate(JSON.parse(JSON.stringify(founding)));
+  old.day = 20;
+  old.needs = { health: 80, hunger: 80, thirst: 80, energy: 80 };
+  old.counters = { starving: 0, parched: 0 };
+  if (!old.records) old.records = {};
+  old.records.seasonEndShown = true;
+  quiet(old);
+  let cursor = E.act(old, { type: 'rest' });
+  for (let i = 0; i < 8 && cursor.state.phase !== 'day' && cursor.state.phase !== 'over'; i++) {
+    const type = cursor.state.phase === 'eventResult' ? 'continue' : 'advanceBeat';
+    cursor = E.act(cursor.state, { type });
+  }
+  assert.ok(cursor.state.day >= 21);
+  assert.doesNotThrow(() => E.act(cursor.state, { type: 'rest' }));
+  const solo = E.newRun({ mainCat: player, seed: 3, runId: 'solo-21' });
+  solo.day = 21;
+  solo.needs = { health: 80, hunger: 80, thirst: 80, energy: 80 };
+  quiet(solo);
+  assert.doesNotThrow(() => E.act(solo, { type: 'rest' }));
+  const wrapped = { $comment: 'file', slots: j('world-slots.json').slots };
+  assert.doesNotThrow(() => Breeding.onDay({
+    seed: 1, day: 21, records: { pride: { id: 'p', name: 'P' } }, npcs: {}, cat: { catId: 'c1', ageSeasons: 12 }
+  }, { slots: wrapped }));
+});
+
+test('a lone sandbox cat at 0 health holds at 1, and a pride of only cubs holds too', () => {
+  const lone = E.newRun({ mainCat: player, seed: 5, runId: 'sand-lone', deathRule: 'sandbox' });
+  starve(lone);
+  quiet(lone);
+  const held = E.act(lone, { type: 'rest' }).state;
+  assert.strictEqual(held.cat.catId, 'c1');
+  assert.strictEqual(held.needs.health, 1);
+  assert.strictEqual(held.over, false);
+  assert.ok(held.cat.pregnancy == null || held.dead == null);
+  assert.strictEqual(E.sandboxShouldHold(held), true);
+
+  const cubs = E.newRun({ mainCat: player, seed: 6, runId: 'sand-cubs', deathRule: 'sandbox' });
+  starve(cubs);
+  cubs.records.pride = { id: 'pride-cubs', name: 'Kit Pride' };
+  cubs.records.members = [{ catId: 'c1', role: 'founder' }, { catId: 'kit', role: 'cub' }];
+  cubs.npcs.kit = { id: 'kit', name: 'Kit', sex: 'female', stage: 'cub', lifeStage: 'cub', ageSeasons: 1, dead: false, faction: 'pride-cubs' };
+  cubs.cat.pregnancy = { conceivedAbsDay: 1, dueAbsDay: 80, sireId: null, litterSize: 1, litterWord: 'a cub' };
+  quiet(cubs);
+  const still = E.act(cubs, { type: 'rest' }).state;
+  assert.strictEqual(still.cat.catId, 'c1');
+  assert.strictEqual(still.needs.health, 1);
+  assert.strictEqual(still.over, false);
+  assert.ok(still.cat.pregnancy, 'the litter stays while sandbox holds');
+  assert.notStrictEqual(still.pending && still.pending.eventId, 'breeding.player_no_heir');
+  assert.strictEqual(E.sandboxShouldHold(still), true);
+});
+
+test('sandbox with an adolescent pride cat goes to the heir pick, including old age', () => {
+  const s = E.newRun({ mainCat: player, seed: 7, runId: 'sand-heir', deathRule: 'sandbox' });
+  starve(s);
+  s.records.pride = { id: 'pride-heir', name: 'Ash Pride', heirId: 'ash' };
+  s.records.members = [{ catId: 'c1', role: 'founder' }, { catId: 'ash', role: 'heir' }];
+  s.npcs.ash = { id: 'ash', name: 'Ash', sex: 'male', stage: 'adolescent', lifeStage: 'adolescent', ageSeasons: 5, dead: false, faction: 'pride-heir' };
+  quiet(s);
+  assert.strictEqual(E.sandboxShouldHold(s), false);
+  const next = E.act(s, { type: 'rest' }).state;
+  assert.strictEqual(next.over, false);
+  assert.strictEqual(next.cat.catId, 'ash');
+  assert.strictEqual(next.pending.eventId, 'heir.death');
+
+  const aged = E.newRun({ mainCat: Object.assign({}, player, { ageSeasons: 40, lifeStage: 'elder' }), seed: 8, runId: 'sand-age', deathRule: 'sandbox' });
+  aged.needs = { health: 80, hunger: 80, thirst: 80, energy: 80 };
+  aged.counters = { starving: 0, parched: 0 };
+  aged.records.ageDeath = true;
+  quiet(aged);
+  const held = E.act(aged, { type: 'rest' }).state;
+  assert.strictEqual(held.cat.catId, 'c1');
+  assert.strictEqual(held.over, false);
+  assert.ok(!held.dead);
+  assert.ok(!held.records.ageDeath);
+
+  const handed = E.newRun({ mainCat: Object.assign({}, player, { ageSeasons: 40, lifeStage: 'elder' }), seed: 9, runId: 'sand-age-heir', deathRule: 'sandbox' });
+  handed.needs = { health: 80, hunger: 80, thirst: 80, energy: 80 };
+  handed.counters = { starving: 0, parched: 0 };
+  handed.records.pride = { id: 'pride-age', name: 'Age Pride', heirId: 'briar' };
+  handed.records.members = [{ catId: 'c1', role: 'founder' }, { catId: 'briar', role: 'heir' }];
+  handed.npcs.briar = { id: 'briar', name: 'Briar', sex: 'male', stage: 'adolescent', lifeStage: 'adolescent', ageSeasons: 6, dead: false, faction: 'pride-age' };
+  handed.records.ageDeath = true;
+  quiet(handed);
+  const heir = E.act(handed, { type: 'rest' }).state;
+  assert.strictEqual(heir.cat.catId, 'briar');
+  assert.strictEqual(heir.pending.eventId, 'heir.death');
+  assert.strictEqual(heir.lineage[0].cause, 'age');
+  assert.strictEqual(heir.over, false);
+});
+
+test('a starving player still ages, gives birth, and the season advances', () => {
+  const s = E.newRun({ mainCat: player, seed: 11, runId: 'starve-birth', deathRule: 'sandbox' });
+  s.day = 21;
+  s.season = 'spring';
+  starve(s);
+  s.records.pride = { id: 'pride-starve', name: 'Den', territory: 'highcrag' };
+  s.records.members = [{ catId: 'c1', role: 'founder' }, { catId: 'kit', role: 'cub' }];
+  s.records.matePair = { mateId: 'kit' };
+  s.npcs.kit = { id: 'kit', name: 'Kit', sex: 'male', stage: 'cub', lifeStage: 'cub', ageSeasons: 1, dead: false, faction: 'pride-starve' };
+  s.cat.pregnancy = { conceivedAbsDay: 1, dueAbsDay: 21, sireId: null, litterSize: 1, litterWord: 'a cub', known: true };
+  quiet(s);
+  const next = E.act(s, { type: 'rest' }).state;
+  assert.strictEqual(next.needs.health, 1);
+  assert.strictEqual(next.cat.catId, 'c1');
+  assert.strictEqual(next.over, false);
+  assert.ok(next.day > 21);
+  assert.strictEqual(next.season, 'summer');
+  assert.ok(next.npcs.kit.ageSeasons > 1);
+  assert.ok(Object.values(next.npcs).some((npc) => npc && npc.litterId));
+});
+
+test('a premade mate with an empty gene row still shares look and personality', () => {
+  const founding = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/presentation-same-save/founding.json'), 'utf8'));
+  const s = E.migrate(JSON.parse(JSON.stringify(founding)));
+  const mate = s.npcs[s.records.matePair.mateId];
+  assert.ok(mate.genes.loci.marking.includes('spotted'));
+  assert.ok(mate.genes.loci.coat.includes('tawny'));
+  assert.ok(mate.genes.loci.eyes.includes('amber'));
+  assert.strictEqual(mate.genes.personality.aggression, 59);
+  assert.strictEqual(Breeding.genesFromNpc(mate), mate.genes);
+  const playerGenes = {
+    v: 2,
+    loci: {
+      coat: ['sandy', 'sandy'], marking: ['plain', 'plain'], eyes: ['gold', 'gold'],
+      dilute: ['D', 'D'], het: ['Het', 'Het']
+    },
+    personality: { aggression: 89, sociability: 50, boldness: 50, loyalty: 50, curiosity: 50 }
+  };
+  const cubs = [];
+  for (let i = 0; i < 80; i++) cubs.push(Traits.breedCub({ genes: playerGenes }, mate, Math.random).genes);
+  const mean = cubs.reduce((sum, genes) => sum + genes.personality.aggression, 0) / cubs.length;
+  assert.ok(Math.abs(mean - 74) < 4, 'mean ' + mean);
+  const share = (key, allele) => cubs.filter((genes) => genes.loci[key] && genes.loci[key].includes(allele)).length;
+  assert.ok(share('marking', 'spotted') >= cubs.length * 0.9);
+  assert.ok(share('coat', 'tawny') >= cubs.length * 0.9);
+  assert.ok(share('eyes', 'amber') >= cubs.length * 0.9);
+});
+
+test('mutation is 0.5% per locus and a seeded roll always changes one allele', () => {
+  const keys = ['coat', 'dilute', 'marking', 'dorsal', 'intensity', 'white', 'eyes', 'het', 'saber'];
+  const loci = {
+    coat: ['tawny', 'tawny'], dilute: ['D', 'D'], marking: ['plain', 'plain'], dorsal: ['ds', 'ds'],
+    intensity: ['I+', 'I+'], white: ['none', 'none'], eyes: ['amber', 'amber'], het: ['Het', 'Het'], saber: ['ivory', 'ivory']
+  };
+  const personality = { aggression: 50, sociability: 50, boldness: 50, loyalty: 50, curiosity: 50 };
+  const parent = { traits: [], bloodline: {}, genes: { loci, personality } };
+  const always = Traits.breedCub(parent, parent, () => 0.001);
+  assert.strictEqual(always.genes.mutations.length, keys.length);
+  for (const row of always.genes.mutations) assert.notStrictEqual(row.to, row.from);
+  const never = Traits.breedCub(parent, parent, () => 0.9);
+  assert.strictEqual(never.genes.mutations.length, 0);
+  let hits = 0;
+  let checks = 0;
+  for (let i = 0; i < 4000; i++) {
+    const cub = Traits.breedCub(parent, parent, Math.random);
+    checks += keys.length;
+    hits += cub.genes.mutations.length;
+  }
+  const rate = hits / checks;
+  assert.ok(rate > 0.0045 && rate < 0.0055, 'rate ' + rate);
+});
+
+test('a het/het cub rolls a fresh right eye, and a Het/Het cub does not', () => {
+  const personality = { aggression: 50, sociability: 50, boldness: 50, loyalty: 50, curiosity: 50 };
+  const cat = (het, eyes) => ({
+    traits: [], bloodline: {},
+    genes: { loci: { het, eyes, coat: ['tawny', 'tawny'] }, personality }
+  });
+  const odd = Traits.breedCub(cat(['het', 'het'], ['amber', 'amber']), cat(['het', 'het'], ['gold', 'gold']), () => 0.9);
+  assert.strictEqual(odd.genes.loci.het[0], 'het');
+  assert.strictEqual(odd.genes.loci.het[1], 'het');
+  assert.strictEqual(odd.genes.eyeRight, 'copper');
+  assert.notStrictEqual(odd.genes.eyeRight, 'amber');
+  const plain = Traits.breedCub(cat(['Het', 'Het'], ['amber', 'amber']), cat(['Het', 'Het'], ['gold', 'gold']), () => 0.9);
+  assert.strictEqual(plain.genes.eyeRight, null);
+});
+
+test('pride, cub, and days-survived copy use Saga\'s lines', () => {
+  assert.strictEqual(Breeding.prideGroundLine(8, 6, false), "The pride has outgrown this ground. There isn't room for everyone.");
+  assert.strictEqual(Breeding.prideGroundLine(8, 6, true), '');
+  assert.strictEqual(Breeding.prideGroundLine(6, 6, false), "This ground is full. Any more cats and it'll get crowded.");
+  assert.strictEqual(Breeding.prideGroundLine(4, 6, false), "There's still room on this ground for the pride to grow.");
+  assert.strictEqual(Breeding.cubAgeLine({ ageSeasons: 0 }), ' · cub, born this season');
+  assert.strictEqual(Breeding.cubAgeLine({ ageSeasons: 1 }), ' · cub, born last season');
+  assert.strictEqual(Breeding.cubAgeLine({ ageSeasons: 12 }), ' · young adult');
+  assert.strictEqual(Breeding.cubAgeLine({ ageSeasons: 20, lifeStage: 'prime' }), ' · prime');
+  const copy = JSON.parse(fs.readFileSync(path.join(D, 'menu-copy.json'), 'utf8'));
+  assert.strictEqual(copy.strings['summary.daysValue'], '{days}');
+  const screen = fs.readFileSync(path.join(__dirname, '../src/renderer/js/game-screen.js'), 'utf8');
+  assert.ok(screen.includes("t('summary.daysValue', { days: sum.daysSurvived })"));
+  assert.ok(!screen.includes('total: sum.seasonDays'));
+  assert.ok(!screen.includes("ageSeasons + ' seasons'"));
+});
+
+test('old age is noted for an elder and ignored for a younger cat', () => {
+  const elder = { cat: { ageSeasons: 40 }, records: {} };
+  assert.strictEqual(Breeding.noteAgeDeath(elder, () => 0), true);
+  assert.strictEqual(elder.records.ageDeath, true);
+  const young = { cat: { ageSeasons: 12 }, records: {} };
+  assert.strictEqual(Breeding.noteAgeDeath(young, () => 0), false);
+  assert.ok(!young.records.ageDeath);
+});

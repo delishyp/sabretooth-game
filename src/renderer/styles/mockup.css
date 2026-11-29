@@ -1208,11 +1208,14 @@ summary:focus-visible,
 }
 
 /* Pregnancy cards: the lines scroll, Continue stays pinned, and the columns stack below 1100px. */
-.screen[data-screen="game"] #game-event:has(.is-breeding) {
+.screen[data-screen="game"] #game-event:not([hidden]):has(.event-card.is-breeding) {
   display: flex !important;
   flex-direction: column !important;
   min-height: 0 !important;
   overflow: hidden !important;
+}
+.screen[data-screen="game"] #game-event[hidden]:has(.event-card.is-breeding) {
+  display: none !important;
 }
 .screen[data-screen="game"] #game-event .event-card.is-breeding {
   display: flex !important;

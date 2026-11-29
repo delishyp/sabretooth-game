@@ -108,6 +108,87 @@ const SIZES = [[853, 480], [1024, 640]];
       await page.mouse.click(seen.cx, seen.cy);
       await frames();
     }
+    await fit(853, 480);
+    const centre = await page.evaluate(() => {
+      const card = document.querySelector('.event-card.is-breeding');
+      const r = card.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    for (let i = 0; i < 6; i++) {
+      const gone = await page.evaluate(() => {
+        const box = document.getElementById('game-event');
+        return !box || box.hidden || getComputedStyle(box).display === 'none';
+      });
+      if (gone) break;
+      const hit = await page.evaluate(() => {
+        const btn = document.querySelector('.event-card.is-breeding .card-pin button');
+        if (!btn) return null;
+        const r = btn.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      assert.ok(hit, 'Continue left the card before it closed');
+      await page.mouse.click(hit.x, hit.y);
+      await frames();
+    }
+    const closed = await page.evaluate((point) => {
+      const box = document.getElementById('game-event');
+      const style = getComputedStyle(box);
+      const hit = document.elementFromPoint(point.x, point.y);
+      const nav = document.querySelector('#home-nav button[data-view="cats"]');
+      const nr = nav.getBoundingClientRect();
+      return {
+        hidden: box.hidden,
+        display: style.display,
+        inside: !!(hit && hit.closest && hit.closest('.event-card.is-breeding')),
+        nav: !!nav,
+        nx: nr.left + nr.width / 2,
+        ny: nr.top + nr.height / 2
+      };
+    }, centre);
+    assert.strictEqual(closed.hidden, true, 'pregnancy card stays after Continue');
+    assert.strictEqual(closed.display, 'none', 'hidden pregnancy card is still displayed');
+    assert.strictEqual(closed.inside, false, 'the old card centre still hits the card');
+    assert.ok(closed.nav, 'cats nav is missing');
+    await page.mouse.click(closed.nx, closed.ny);
+    await frames();
+    const view = await page.evaluate(() => {
+      const current = document.querySelector('#home-nav button[aria-current="page"]');
+      return current ? current.dataset.view : '';
+    });
+    assert.strictEqual(view, 'cats', 'nav click did not change the page');
+    const long = await page.evaluate(() => {
+      const game = window.__menuDebug.game();
+      const s = game.state;
+      s.phase = 'eventResult';
+      s.pending = {
+        eventId: 'breeding.pregnancy_known',
+        title: 'Cubs are coming',
+        breeding: true,
+        beats: [{ kind: 'narration', text: 'A short line.' }],
+        beatIndex: 0,
+        choices: [],
+        summary: 'The last line of the card keeps going, and it must stay inside the scrolling body. '.repeat(40)
+      };
+      game.render();
+      const card = document.querySelector('.event-card.is-breeding');
+      const body = card.querySelector('.card-body');
+      const line = card.querySelector('.event-result-line');
+      const btn = card.querySelector('.card-pin button');
+      const br = btn.getBoundingClientRect();
+      const cx = br.left + br.width / 2;
+      const cy = br.top + br.height / 2;
+      const hit = document.elementFromPoint(cx, cy);
+      return {
+        inBody: !!(line && body.contains(line)),
+        outside: !body.contains(btn),
+        inView: br.top >= -1 && br.bottom <= innerHeight + 1,
+        self: !!(hit && (hit === btn || btn.contains(hit)))
+      };
+    });
+    assert.strictEqual(long.inBody, true, 'the long last line is outside the scrolling body');
+    assert.strictEqual(long.outside, true, 'Continue is inside the scrolling body');
+    assert.ok(long.inView, 'a long last line pushed Continue off the 853x480 screen');
+    assert.ok(long.self, 'centre click misses Continue when the last line is long');
     console.log('pregnancy pin e2e ok');
   } finally {
     await app.close().catch(() => {});

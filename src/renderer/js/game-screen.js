@@ -626,12 +626,13 @@
           screen.append(el('p', '', 'The cubs are due in summer.'));
         } else screen.append(el('p', 'breeding-status', 'No cubs are on the way.'));
         if (info.warning) for (const line of info.lines.warning) screen.append(el('p', 'breeding-warning', line));
-        screen.append(el('p', '', 'The pride is ' + info.members + ', and this ground holds ' + info.capacity + '.'));
+        const room = Breeding.prideGroundLine(info.members, info.capacity, info.warning);
+        if (room) screen.append(el('p', 'breeding-room', room));
         const list = el('ul', 'breeding-cubs');
         for (const cub of info.cubs) {
           const row = el('li', '');
           row.append(btn(cub.name, { g: 'selectCat', cat: cub.id }, { cls: 'met-name' }));
-          row.append(el('span', '', ' · ' + (cub.lifeStage || 'cub') + ', ' + cub.ageSeasons + ' seasons'));
+          row.append(el('span', '', Breeding.cubAgeLine(cub)));
           list.append(row);
         }
         screen.append(list);
@@ -1491,6 +1492,10 @@
       if (SceneLog) SceneLog.append(prose, shown, { catId: s.pending && s.pending.catId, playerId: s.cat && s.cat.catId, playerName: s.cat && s.cat.name, npc: s.pending && s.npcs && s.npcs[s.pending.catId] });
       else prose.append(el('p', logClass(shown, s.cat), speechLine(shown)));
       mid.append(prose);
+      if (breeding && s.phase === 'eventResult') {
+        if (s.pending.summary) mid.append(el('p', 'event-result-line', s.pending.summary));
+        if (s.pending.resultLine && s.pending.resultLine !== s.pending.summary) mid.append(el('p', 'event-result-line', s.pending.resultLine));
+      }
       if (s.pending.reply) mid.append(el('p', 'event-text say tone-npc', s.pending.reply));
       const last = idx >= beats.length - 1;
       const ch = el('div', breeding ? 'event-choices card-pin' : 'event-choices');
@@ -1620,7 +1625,7 @@
         const focus = focusBeat && E.beats.line(focusBeat, E.beatContext(s));
         const speaker = focus && focus.kind === 'speech' ? focus.speaker : '';
         if (!(speaker && title === speaker)) card.append(el('h2', 'event-title', title));
-        if (s.phase === 'eventResult') {
+        if (s.phase === 'eventResult' && !p.breeding) {
           appendChoiceReply(card, p);
           const reply = resultText();
           if (reply) card.append(el('p', 'event-text', reply));
@@ -2077,7 +2082,7 @@
       }
       const dl = el('dl', 'summary-stats');
       const stat = (k, v) => dl.append(el('dt', '', t(`summary.${k}`)), el('dd', '', v));
-      stat('days', t('summary.daysValue', { days: sum.daysSurvived, total: sum.seasonDays }));
+      stat('days', t('summary.daysValue', { days: sum.daysSurvived }));
       stat('regions', `${sum.regionsVisited.length} · ${sum.regionsVisited.map(regionName).join(', ')}`);
       stat('cats', sum.catsMet.length ? `${sum.catsMet.length} · ${sum.catsMet.map((c) => c.name).join(', ')}` : '0');
       stat('best', sum.bestAffinity ? t('summary.bestValue', { name: sum.bestAffinity.name, affinity: sum.bestAffinity.affinity }) : t('summary.bestNone'));

@@ -275,6 +275,40 @@
     const base = cat && cat.genes && cat.genes.personality ? cat.genes.personality.aggression : (cat && cat.aggression) || 50;
     return base + (has(cat, 'short_tempered') && effectOn('short_tempered') ? CANDIDATES.aggressionNudge : 0);
   }
+  const MUTATION_RATE = 0.005;
+  const LOCUS_ALLELES = {
+    coat: ['tawny', 'russet', 'greydun', 'melan', 'sandy', 'leuc'],
+    dilute: ['D', 'd'],
+    marking: ['plain', 'spotted', 'faintstripe'],
+    dorsal: ['ds', 'Ds'],
+    intensity: ['I+', 'I-'],
+    white: ['none', 'spot', 'bib'],
+    eyes: ['amber', 'gold', 'copper', 'green', 'blue'],
+    het: ['Het', 'het'],
+    saber: ['ivory', 'bone', 'none']
+  };
+  const EYE_SHARE = [['amber', 64], ['gold', 23.8], ['copper', 6.0], ['green', 5.6], ['blue', 0.64]];
+  function eyePhenotype(pair) {
+    const order = ['amber', 'gold', 'copper', 'green', 'blue'];
+    const rank = (allele) => { const i = order.indexOf(allele); return i < 0 ? order.length : i; };
+    if (!pair || !pair.length) return 'amber';
+    return rank(pair[0]) <= rank(pair[1]) ? pair[0] : pair[1];
+  }
+  function rollEyeColor(rng) {
+    const total = EYE_SHARE.reduce((sum, row) => sum + row[1], 0);
+    let roll = rng() * total;
+    for (const [name, weight] of EYE_SHARE) {
+      roll -= weight;
+      if (roll <= 0) return name;
+    }
+    return EYE_SHARE[EYE_SHARE.length - 1][0];
+  }
+  function rollEyeRight(left, rng) {
+    let color = left;
+    for (let n = 0; n < 8 && color === left; n++) color = rollEyeColor(rng);
+    if (color === left) color = left === 'amber' ? 'gold' : 'amber';
+    return color;
+  }
   function breedCub(sire, dam, rng) {
     const passed = inheritTraits(sire, dam, rng);
     const Breeding = typeof require === 'function' ? require('./breeding') : (typeof self !== 'undefined' ? self.Breeding : null);
@@ -290,7 +324,21 @@
       if (!Array.isArray(a) || !Array.isArray(b)) continue;
       loci[key] = [a[rng() < 0.5 ? 0 : Math.min(1, a.length - 1)], b[rng() < 0.5 ? 0 : Math.min(1, b.length - 1)]];
     }
-    return { traits: passed.traits, bloodline: passed.bloodline, genes: { v: 2, loci, personality } };
+    const mutations = [];
+    for (const key of Object.keys(loci)) {
+      const pool = LOCUS_ALLELES[key];
+      if (!pool || rng() >= MUTATION_RATE) continue;
+      const side = rng() < 0.5 ? 0 : 1;
+      const from = loci[key][side];
+      const choices = pool.filter((allele) => allele !== from);
+      if (!choices.length) continue;
+      const to = choices[Math.floor(rng() * choices.length)];
+      loci[key][side] = to;
+      mutations.push({ locus: key, side, from, to });
+    }
+    const het = loci.het;
+    const eyeRight = het && het[0] === 'het' && het[1] === 'het' ? rollEyeRight(eyePhenotype(loci.eyes), rng) : null;
+    return { traits: passed.traits, bloodline: passed.bloodline, genes: { v: 2, loci, eyeRight, mutations, personality } };
   }
   function seedBloodlines(npcs) {
     const book = slots.traits || {};

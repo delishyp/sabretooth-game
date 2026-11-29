@@ -99,7 +99,7 @@ Owner: Saga. Replaces all 102 placeholder strings in `src/renderer/js/i18n.js`. 
     "summary.cause.patrol": "Death from patrol injuries.",
     "summary.cause.hazard": "Death following {hazard}.",
     "summary.days": "Days survived",
-    "summary.daysValue": "{days} of {total}",
+    "summary.daysValue": "{days}",
     "summary.regions": "Regions visited",
     "summary.cats": "Cats met",
     "summary.best": "Closest connection",

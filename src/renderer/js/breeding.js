@@ -229,6 +229,7 @@
     if (cat.pregnancy === undefined) cat.pregnancy = null;
     if (cat.generation == null) cat.generation = 1;
     if (!Array.isArray(cat.history)) cat.history = [];
+    genesFromNpc(cat);
     return cat;
   }
   function ensure(state) {
@@ -428,6 +429,8 @@
     const preg = dam.pregnancy;
     const sire = mateOf(state) && (dam === state.cat ? mateOf(state) : state.cat);
     const CatTraits = typeof require === 'function' ? require('./cat-traits') : (typeof self !== 'undefined' ? self.CatTraits : null);
+    genesFromNpc(sire);
+    genesFromNpc(dam);
     const litterId = 'litter-' + preg.conceivedAbsDay;
     const cubs = [];
     const femaleNames = ['Pebble', 'Fern', 'Mist', 'Wren', 'Lark'];
@@ -471,6 +474,7 @@
     if (book.agedDay === day) return null;
     book.agedDay = day;
     growCat(state.cat);
+    if (typeof rng === 'function') noteAgeDeath(state, rng);
     for (const npc of Object.values(state.npcs || {})) {
       if (npc && (npc.faction === prideIdOf(state) || npc.litterId)) growCat(npc);
     }
@@ -490,7 +494,7 @@
     const book = bookOf(state);
     if (book.aiDay === day) return;
     book.aiDay = day;
-    if (!book.ai) book.ai = createAiWorld(slots || [], rng);
+    if (!book.ai) book.ai = createAiWorld(normalizeSlots(slots), rng);
     stepAi(book.ai, ((day - 1) / RULES.daysPerSeason) % 4, rng);
   }
   function breedingActive(state) {
@@ -625,7 +629,7 @@
     const prides = { highcrag: [], bonefield: [], mistwood: [] };
     const pool = [];
     const sid = {};
-    for (const sl of slots || []) {
+    for (const sl of normalizeSlots(slots)) {
       let age = sl.ageSeasons;
       if (sl.slot === 'hc09' || sl.slot === 'mw08') age = 7;
       const cat = simCat(world, String(sl.sex || 'f')[0].toUpperCase() === 'M' ? 'M' : 'F', age, null, null, true, 60);
@@ -878,12 +882,96 @@
     return figures;
   }
 
+  function normalizeSlots(slots) {
+    if (!slots) return [];
+    if (Array.isArray(slots)) return slots;
+    if (Array.isArray(slots.slots)) return slots.slots;
+    return [];
+  }
+  const LOOK_COAT = {
+    tan: ['tawny', 'tawny'], gray: ['greydun', 'greydun'], brown: ['russet', 'russet'],
+    black: ['melan', 'melan'], sandy: ['sandy', 'sandy'], pale: ['leuc', 'leuc'], ash: ['melan', 'leuc']
+  };
+  const LOOK_MARK = { none: 'plain', plain: 'plain', spotted: 'spotted', faintstripe: 'faintstripe', barred: 'faintstripe' };
+  function lociFilled(genes) {
+    const loci = genes && genes.loci;
+    if (!loci || typeof loci !== 'object') return false;
+    return Object.keys(loci).some((key) => Array.isArray(loci[key]) && loci[key].length);
+  }
+  function genesFromNpc(npc) {
+    if (!npc) return null;
+    if (lociFilled(npc.genes)) {
+      const bare = !npc.genes.personality || !Object.keys(npc.genes.personality).length;
+      if (bare && npc.personality) npc.genes.personality = Object.assign({}, npc.personality);
+      return npc.genes;
+    }
+    const look = npc.look || (npc.appearance && typeof npc.appearance === 'object' ? npc.appearance : null);
+    if (!look) return npc.genes || null;
+    const mark = LOOK_MARK[look.markings] || 'plain';
+    const eye = look.eyes || 'amber';
+    const personality = Object.assign({}, (npc.genes && npc.genes.personality) || {}, npc.personality || {});
+    npc.genes = {
+      v: 2,
+      loci: {
+        coat: (LOOK_COAT[look.coat] || ['tawny', 'tawny']).slice(),
+        dilute: ['D', 'D'],
+        marking: [mark, mark],
+        dorsal: ['ds', 'ds'],
+        intensity: ['I+', 'I-'],
+        white: ['none', 'none'],
+        eyes: [eye, eye],
+        saber: ['ivory', 'ivory'],
+        het: ['Het', 'Het']
+      },
+      eyeRight: null,
+      mutations: [],
+      personality
+    };
+    return npc.genes;
+  }
+  const COPY = {
+    prideOver: "The pride has outgrown this ground. There isn't room for everyone.",
+    prideFull: "This ground is full. Any more cats and it'll get crowded.",
+    prideRoom: "There's still room on this ground for the pride to grow.",
+    cubThis: ' · cub, born this season',
+    cubLast: ' · cub, born last season'
+  };
+  function prideGroundLine(members, capacity, warning) {
+    const n = Number(members) || 0;
+    const cap = Number(capacity) || 0;
+    if (n > cap) return warning ? '' : COPY.prideOver;
+    if (n === cap) return COPY.prideFull;
+    return COPY.prideRoom;
+  }
+  function cubAgeLine(cub) {
+    const age = Number(cub && cub.ageSeasons) || 0;
+    if (age === 0) return COPY.cubThis;
+    if (age === 1) return COPY.cubLast;
+    let word = cub && cub.lifeStage;
+    if (!word) {
+      try { word = require('./directory').ageWord(age); } catch (e) { word = ''; }
+    }
+    return ' · ' + (word || 'cub');
+  }
+  function noteAgeDeath(state, rng) {
+    if (!state || !state.cat || state.cat.dead || state.dead) return false;
+    const seasons = Number(state.cat.ageSeasons) || 0;
+    if (seasons < RULES.stageStart.elder) return false;
+    if (rng() < deathP(seasons / 4)) {
+      if (!state.records) state.records = {};
+      state.records.ageDeath = true;
+      return true;
+    }
+    return false;
+  }
+
   return {
     RULES, TRAITS, BRANCHES, MARKINGS, NEED_ORDER,
     lifeStage, seasonStart, yearDay, seasonName, inSpring, fertile,
     litterSize, litterWord, dueAbsDay, capacity, contentmentPenalty, bumpOvercrowding,
     playerMayConceive, aiLitterFits, needsWord, markingEntry, markingDrawn,
     inheritPersonality, inheritAptitude, rollAptitude, migrateCat, ensure, migrateSave,
+    genesFromNpc, normalizeSlots, prideGroundLine, cubAgeLine, noteAgeDeath, COPY,
     fill, momentLines, openToken, rawToken, lines, gaussian, roundHalfUp,
     onDay, view, litterLostEvent, noHeirEvent, retireEvent, deathP, simulate, heldCount, livingMembers
   };

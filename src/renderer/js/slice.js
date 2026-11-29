@@ -309,9 +309,18 @@
         return heirAge(b) - heirAge(a) || String(a.id).localeCompare(String(b.id));
       });
     }
-    /** Heir mode: the save continues as the ranked heir. Otherwise the death stands. */
+    /** Sandbox holds the player at 1 health only while no adolescent-or-older heir is alive. */
+    function sandboxShouldHold(s) {
+      return (s.deathRule || '') === 'sandbox' && rankedHeirs(s).length === 0;
+    }
+    function heirRule(s) {
+      const rule = s.deathRule || 'permadeath';
+      if (rule === 'heir') return true;
+      return rule === 'sandbox' && !sandboxShouldHold(s);
+    }
+    /** Heir mode, and sandbox once an heir exists: the save continues as the ranked heir. */
     function passToHeir(s) {
-      if ((s.deathRule || 'permadeath') !== 'heir' || !s.dead || !s.cat) return false;
+      if (!heirRule(s) || !s.dead || !s.cat) return false;
       const next = rankedHeirs(s)[0];
       if (!next) return false;
       const dead = s.cat;
@@ -1091,19 +1100,22 @@
       s.report = { day: s.day, region: s.region, lines: rep, action: ctx.action || null };
       noteUnloggedMeets(s);
       const Breeding = typeof require === 'function' ? require('./breeding') : (typeof self !== 'undefined' ? self.Breeding : null);
-      if (Breeding && !s.dead && !s.travel) {
-        const bred = Breeding.onDay(s, { slots });
-        if (bred) {
-          if (ev && ev.kind === 'region' && ev.eventId && Array.isArray(s.usedEvents)) {
-            const at = s.usedEvents.lastIndexOf(ev.eventId);
-            if (at >= 0) s.usedEvents.splice(at, 1);
-          }
-          ev = bred;
-        }
+      let bred = null;
+      if (Breeding && !s.travel) bred = Breeding.onDay(s, { slots: Breeding.normalizeSlots(slots) });
+      if (s.records && s.records.ageDeath && !s.dead) {
+        s.records.ageDeath = false;
+        if (!sandboxShouldHold(s)) die(s, 'age');
       }
-      if ((s.deathRule || 'permadeath') === 'sandbox' && s.dead) {
+      if (sandboxShouldHold(s) && s.dead) {
         s.dead = null;
         if (s.needs && (s.needs.health || 0) <= 0) s.needs.health = 1;
+      }
+      if (bred && !s.dead) {
+        if (ev && ev.kind === 'region' && ev.eventId && Array.isArray(s.usedEvents)) {
+          const at = s.usedEvents.lastIndexOf(ev.eventId);
+          if (at >= 0) s.usedEvents.splice(at, 1);
+        }
+        ev = bred;
       }
       if (s.dead) {
         const lost = Breeding && Breeding.litterLostEvent(s);
@@ -1983,7 +1995,7 @@
       const fallback = variants.find((row) => row && !row.when);
       return fill((fallback && fallback.text) || '', { catName: (npc && npc.name) || '' });
     }
-    return { W, needState, newRun, available, huntChance, huntReportText, huntBeats, act, summary, migrate, eventById, sceneBeats, beatContext, shouldHoldResult, applyIntent, fill, rules: R, arrivalText, pass2: Pass2, talkView: (st) => C.view(st), encounterView: (st) => Enc.view(st), personalBand: (st, id) => WM.personalBand((st.npcs[id] && st.npcs[id].affinity) || 0), world: WM, encounter: Enc, beats: Beats, lone: Lone, lonerGreetText, quests: Q, bondLabel: (stage) => Pair.enabled ? Pair.bondLabel(stage) : stage };
+    return { W, needState, newRun, available, huntChance, huntReportText, huntBeats, act, summary, migrate, eventById, sceneBeats, beatContext, shouldHoldResult, applyIntent, fill, rules: R, arrivalText, pass2: Pass2, talkView: (st) => C.view(st), encounterView: (st) => Enc.view(st), personalBand: (st, id) => WM.personalBand((st.npcs[id] && st.npcs[id].affinity) || 0), world: WM, encounter: Enc, beats: Beats, lone: Lone, lonerGreetText, quests: Q, bondLabel: (stage) => Pair.enabled ? Pair.bondLabel(stage) : stage, sandboxShouldHold };
   }
   return { create, fill, setRegisteredPortraits: rememberPortraits };
 });
