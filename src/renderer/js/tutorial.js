@@ -116,6 +116,7 @@
     if (f.inScene) return null;
     const words = copy && copy.goalLine && copy.goalLine.urgent;
     if (!words || !f.low) return null;
+    if (f.thirstShown !== false && typeof f.thirst === 'number' && f.thirst < 50 && words.thirst) return words.thirst;
     const order = ['health', 'thirst', 'hunger', 'energy'];
     for (const key of order) {
       if (key === 'thirst' && f.thirstShown === false) continue;

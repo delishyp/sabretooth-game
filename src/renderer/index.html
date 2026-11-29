@@ -33,17 +33,19 @@
   <!-- New Game setup (spec v1.3): Style row + Death rule row (+ Sandbox panel), summary, Back/Begin.
        Focus never selects; Enter/Space/A/click selects (js/nav.js setupReduce). -->
   <section class="screen" data-screen="newGameSetup">
-    <h2 data-t="newGame.title"></h2>
-    <h3 class="row-title" id="level-title">Difficulty</h3>
-    <div class="cards-row" id="level-cards"></div>
-    <h3 class="row-title" data-t="newGame.styleRow"></h3>
-    <div class="cards-row" id="style-cards"></div>
-    <div class="setup-death">
-      <div><h3 class="row-title" data-t="newGame.deathRuleRow"></h3><div class="cards-row" id="death-cards"></div></div>
-      <div id="sandbox-panel" hidden><h3 id="sandbox-title"></h3><div id="sandbox-rows"></div><p class="note" id="sandbox-note"></p></div>
+    <div class="setup-scroll">
+      <h2 data-t="newGame.title"></h2>
+      <h3 class="row-title" id="level-title">Difficulty</h3>
+      <div class="cards-row" id="level-cards"></div>
+      <h3 class="row-title" data-t="newGame.styleRow"></h3>
+      <div class="cards-row" id="style-cards"></div>
+      <div class="setup-death">
+        <div><h3 class="row-title" data-t="newGame.deathRuleRow"></h3><div class="cards-row" id="death-cards"></div></div>
+        <div id="sandbox-panel" hidden><h3 id="sandbox-title"></h3><div id="sandbox-rows"></div><p class="note" id="sandbox-note"></p></div>
+      </div>
+      <div class="setup-tutorial"><button type="button" id="tutorial-toggle" data-nav="tutorial"></button><p id="tutorial-hint"></p></div>
+      <p class="summary" id="setup-summary"></p>
     </div>
-    <div class="setup-tutorial"><button type="button" id="tutorial-toggle" data-nav="tutorial"></button><p id="tutorial-hint"></p></div>
-    <p class="summary" id="setup-summary"></p>
     <div class="row setup-actions"><button data-nav="back" data-t="common.back"></button><button data-nav="begin" class="primary" data-t="difficulty.begin"></button></div>
   </section>
   <!-- Make Your Sabrecat (cat-creator-spec v0.2): step 1 Look, step 2 Personality. Panel rows are built by menu.js from js/creator.js. -->

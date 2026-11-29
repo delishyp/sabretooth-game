@@ -367,7 +367,7 @@
           return { allowed: !tired(s), reason: tired(s) ? 'tired' : null, chance, band, word };
         })(),
         rest: { allowed: true },
-        travel: W.neighbours(s.region).map((to) => ({ to, days: travelDaysFrom(s, to), allowed: !blocked(to), reason: blocked(to) ? 'blocked' : null })),
+        travel: W.neighbours(s.region).map((to) => ({ to, days: travelDaysFrom(s, to), allowed: !blocked(to), reason: blocked(to) ? 'blocked' : null, water: W.hasWater(to, season(s)) })),
         talk,
         border: borderOffer(s),
         seek: Enc.seekOffer(s),

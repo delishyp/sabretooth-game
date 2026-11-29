@@ -54,6 +54,26 @@ function auditSource() {
     const label = (el) => ((el.innerText || el.getAttribute('aria-label') || el.id || el.className || '').trim()).slice(0, 60);
     const issues = [];
     const controls = [...document.querySelectorAll('button, a, input, select, textarea, summary')].filter((el) => !skip(el));
+    // A scrolling list keeps its action row on screen. The part of a control a scroll parent clips is not an overlap.
+    const painted = (el) => {
+      const r = el.getBoundingClientRect();
+      let box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      let n = el.parentElement;
+      while (n && n !== document.documentElement) {
+        const s = getComputedStyle(n);
+        if (/(auto|scroll|hidden|clip)/.test(s.overflowX + s.overflowY)) {
+          const c = n.getBoundingClientRect();
+          box = {
+            left: Math.max(box.left, c.left),
+            top: Math.max(box.top, c.top),
+            right: Math.min(box.right, c.right),
+            bottom: Math.min(box.bottom, c.bottom)
+          };
+        }
+        n = n.parentElement;
+      }
+      return box;
+    };
     for (const el of controls) {
       const s = getComputedStyle(el);
       if (s.textOverflow !== 'ellipsis' && (s.overflowX === 'hidden' || s.overflowX === 'clip') && el.scrollWidth > el.clientWidth + 4) {
@@ -61,10 +81,11 @@ function auditSource() {
       }
     }
     for (let i = 0; i < controls.length; i++) {
-      const a = controls[i].getBoundingClientRect();
+      const a = painted(controls[i]);
+      if (a.right - a.left <= 8 || a.bottom - a.top <= 8) continue;
       for (let j = i + 1; j < controls.length; j++) {
         if (controls[i].contains(controls[j]) || controls[j].contains(controls[i])) continue;
-        const b = controls[j].getBoundingClientRect();
+        const b = painted(controls[j]);
         const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
         const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
         if (w > 8 && h > 8) issues.push({ kind: 'overlap', text: label(controls[i]) + ' | ' + label(controls[j]) });

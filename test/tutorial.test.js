@@ -53,6 +53,12 @@ test('tips off still shows the goal line and the urgent line, and shows no tip',
   assert.strictEqual(Tutorial.urgent(base({ inScene: true, low: { health: true } })), null);
 });
 
+test('thirst under 50 outranks rest and recover', () => {
+  const line = Tutorial.urgent(base({ thirst: 40, low: { health: true, thirst: true } }));
+  assert.strictEqual(line, 'Find water before you go on.');
+  assert.strictEqual(Tutorial.urgent(base({ thirst: 80, low: { health: true } })), 'Rest and recover before you go on.');
+});
+
 test('a dismissed tip is not shown again, and the dismissal survives a save round-trip', () => {
   const state = {};
   const facts = base({ day: 2, flags: { lowNeed: true } });

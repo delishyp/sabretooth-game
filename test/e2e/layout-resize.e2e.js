@@ -16,31 +16,55 @@ const root = path.join(__dirname, '..', '..');
     env: { ...process.env, SABRETOOTH_USERDATA: ud }
   });
   const page = await app.firstWindow();
+  const frames = (n = 3) => page.evaluate((n) => new Promise((resolve) => {
+    let left = n;
+    const step = () => { if (--left <= 0) resolve(); else requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }), n);
   const press = async (...keys) => { for (const k of keys) await page.keyboard.press(k); };
+  // A no-op (maximize without a window manager) keeps the old size. A real resize waits until the shared rAF relayout has run.
+  const afterChrome = async (apply) => {
+    const before = await page.evaluate(() => document.documentElement.dataset.relayout || '0');
+    const changed = await apply();
+    if (!changed) return;
+    await page.waitForFunction((prev) => (document.documentElement.dataset.relayout || '0') !== prev, before);
+    await frames();
+  };
   const chrome = async (fn) => {
-    await app.evaluate(({ BrowserWindow }, name) => {
+    await afterChrome(() => app.evaluate(({ BrowserWindow }, name) => {
       const win = BrowserWindow.getAllWindows()[0];
+      const wasFull = win.isFullScreen();
+      const wasMax = win.isMaximized();
+      const size = win.getContentSize();
       if (name === 'full-on') win.setFullScreen(true);
       else if (name === 'full-off') win.setFullScreen(false);
       else if (name === 'max') win.maximize();
       else if (name === 'unmax') { if (win.isMaximized()) win.unmaximize(); }
-    }, fn);
-    await page.waitForTimeout(120);
+      const next = win.getContentSize();
+      return wasFull !== win.isFullScreen() || wasMax !== win.isMaximized() || size[0] !== next[0] || size[1] !== next[1];
+    }, fn));
   };
   const content = async (w, h) => {
     await chrome('full-off');
     await chrome('unmax');
-    await app.evaluate(({ BrowserWindow }, box) => {
+    await afterChrome(() => app.evaluate(({ BrowserWindow }, box) => {
       const win = BrowserWindow.getAllWindows()[0];
       win.setFullScreen(false);
       if (win.isMaximized()) win.unmaximize();
+      const size = win.getContentSize();
       win.setContentSize(box.w, box.h);
-    }, { w, h });
-    await page.waitForTimeout(120);
+      const next = win.getContentSize();
+      return size[0] !== next[0] || size[1] !== next[1];
+    }, { w, h }));
   };
   const drag = async (w, h) => {
-    await app.evaluate(({ BrowserWindow }, box) => BrowserWindow.getAllWindows()[0].setSize(box.w, box.h), { w, h });
-    await page.waitForTimeout(80);
+    await afterChrome(() => app.evaluate(({ BrowserWindow }, box) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      const size = win.getSize();
+      win.setSize(box.w, box.h);
+      const next = win.getSize();
+      return size[0] !== next[0] || size[1] !== next[1];
+    }, { w, h }));
   };
   const snap = () => page.evaluate(() => {
     const box = (sel) => {
@@ -91,7 +115,7 @@ const root = path.join(__dirname, '..', '..');
     await page.evaluate(() => {
       if (window.__menuDebug && window.__menuDebug.game && window.__menuDebug.game()) window.__menuDebug.game().render();
     }).catch(() => {});
-    await page.waitForTimeout(80);
+    await frames();
     const now = await snap();
     assert.deepStrictEqual(now.clipped, [], key + ' clipped ' + now.clipped.join(','));
     if (now.ring != null) assert.ok(now.ring <= 0.5, key + ' highlight ' + now.ring);

@@ -829,6 +829,10 @@ html[data-choice-stack="1"] .screen[data-screen="game"] #game-event:has(.convers
   text-align: center !important;
   font-size: 18px !important;
   line-height: 1.2 !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  overflow-wrap: anywhere !important;
 }
 .meet-mid {
   min-width: 0 !important;
@@ -1291,19 +1295,30 @@ summary.focused,
   box-shadow: inset 0 0 0 2px rgba(255, 248, 234, .85) !important;
 }
 
-/* HUD reflow. Text stays at least 18px. Needs take their own row when the window is tight, and the name ellipsizes before it meets the date. */
+/* HUD. From 1024px up the name, date and Menu share one row and the four needs share the next, so the bar stays near 110px at 1280x720. */
 .screen[data-screen="game"] .shell-top {
   height: auto !important;
-  min-height: 72px !important;
+  min-height: 0 !important;
   max-height: none !important;
-  display: flex !important;
-  flex-wrap: wrap !important;
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto !important;
+  grid-template-areas: "brand when tools" "needs needs needs" !important;
   align-items: center !important;
-  align-content: center !important;
-  gap: 8px 12px !important;
+  align-content: start !important;
+  gap: 2px 12px !important;
   overflow: visible !important;
-  padding-top: 8px !important;
-  padding-bottom: 8px !important;
+  padding: 4px 12px !important;
+}
+.screen[data-screen="game"] .home-brand { grid-area: brand !important; }
+.screen[data-screen="game"] .where-when { grid-area: when !important; }
+.screen[data-screen="game"] .home-tools { grid-area: tools !important; }
+.screen[data-screen="game"] #game-hud,
+.screen[data-screen="game"] .needs {
+  grid-area: needs !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  flex: none !important;
+  margin: 0 !important;
 }
 .screen[data-screen="game"] .goal,
 .screen[data-screen="game"] .rail {
@@ -1319,9 +1334,10 @@ summary.focused,
   top: var(--actions-clear, calc(112 * var(--s))) !important;
 }
 .screen[data-screen="game"] .home-brand {
-  flex: 0 1 min(280px, 36vw) !important;
+  flex: 0 1 auto !important;
+  width: max-content !important;
   min-width: 0 !important;
-  max-width: min(280px, 36vw) !important;
+  max-width: min(52vw, 720px) !important;
   overflow: hidden !important;
 }
 .screen[data-screen="game"] .home-brand > div {
@@ -1372,12 +1388,25 @@ summary.focused,
   min-width: 0 !important;
   width: 100% !important;
 }
-@media (max-width: 1700px) {
-  .screen[data-screen="game"] .needs {
-    flex: 1 1 100% !important;
-    min-width: 0 !important;
-    margin-left: 0 !important;
+@media (max-width: 1023px) {
+  .screen[data-screen="game"] .shell-top {
+    max-height: 25vh !important;
+    padding: 4px 8px !important;
+    gap: 2px 8px !important;
   }
+  .screen[data-screen="game"] .home-player-name,
+  .screen[data-screen="game"] .where-when,
+  .screen[data-screen="game"] .need-label,
+  .screen[data-screen="game"] .menu-btn,
+  .screen[data-screen="game"] .home-kicker {
+    font-size: 18px !important;
+    line-height: 1.1 !important;
+  }
+  .screen[data-screen="game"] .hud-needs .need {
+    grid-template-areas: "label bar" !important;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) !important;
+  }
+  .screen[data-screen="game"] .need-value { display: none !important; }
 }
 .screen[data-screen="game"] .home-panel,
 .screen[data-screen="game"] .lore-book {
@@ -1406,16 +1435,20 @@ summary.focused,
   max-height: 100% !important;
   overflow: auto !important;
 }
-@media (max-width: 1100px) {
-  .screen[data-screen="game"] .home-brand,
+@media (max-height: 800px) {
+  .screen[data-screen="game"] .home-player-name,
   .screen[data-screen="game"] .where-when,
-  .screen[data-screen="game"] .home-tools {
-    flex: 1 1 100% !important;
-    max-width: 100% !important;
-    margin-left: 0 !important;
+  .screen[data-screen="game"] .need-label,
+  .screen[data-screen="game"] .menu-btn {
+    font-size: 18px !important;
+    line-height: 1.15 !important;
   }
-  .screen[data-screen="game"] .hud-needs {
-    grid-template-columns: 1fr 1fr !important;
+  .screen[data-screen="game"] .shell-top .portrait-frame,
+  .screen[data-screen="game"] .shell-top .home-head,
+  .screen[data-screen="game"] .shell-top canvas {
+    width: 36px !important;
+    height: 36px !important;
+    min-height: 0 !important;
   }
 }
 
@@ -1477,21 +1510,27 @@ summary.focused,
 }
 .screen[data-screen="game"] .rail button { flex: 0 0 auto !important; }
 
-/* New Game keeps Back and Begin inside the panel. The cards scroll above them. */
+/* New Game keeps Back and Begin inside the panel. The cards scroll in the region above them. */
 .screen[data-screen="newGameSetup"].active {
-  top: 12px !important;
-  height: calc(100vh - 24px) !important;
-  max-height: calc(100vh - 24px) !important;
-  overflow: auto !important;
+  top: 0 !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  padding: 12px 28px 12px !important;
+  overflow: hidden !important;
   display: flex !important;
   flex-direction: column !important;
   box-sizing: border-box !important;
 }
+.screen[data-screen="newGameSetup"] .setup-scroll {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: auto !important;
+}
 .screen[data-screen="newGameSetup"] .setup-actions {
-  position: sticky !important;
-  bottom: 0 !important;
+  position: static !important;
+  flex: 0 0 auto !important;
   z-index: 3 !important;
-  margin-top: auto !important;
+  margin-top: 0 !important;
   padding-top: 10px !important;
   background: #1c140f !important;
 }
@@ -1557,4 +1596,96 @@ html:not([data-modality="keys"]) .event-choices button.focused:not(:hover):not(.
 html:not([data-modality="keys"]) .event-card > button.focused:not(:hover):not(.primary) {
   background: #3a2614 !important;
   border-color: rgba(212, 176, 122, .45) !important;
+}
+
+/* Art, encounters and the event card start under the measured bar. */
+.screen[data-screen="game"] .scene-actor.is-player.encounter-panel,
+.screen[data-screen="game"] .scene-actor.is-foe.encounter-panel,
+html[data-choice-stack="1"] .screen[data-screen="game"] .scene-actor.is-player.encounter-panel,
+html[data-choice-stack="1"] .screen[data-screen="game"] .scene-actor.is-foe.encounter-panel {
+  top: var(--hud-clear, 110px) !important;
+  bottom: auto !important;
+  height: 150px !important;
+  max-height: 150px !important;
+}
+.screen[data-screen="game"] #game-event {
+  max-height: calc(100vh - var(--hud-clear, 110px) - 12px) !important;
+}
+.screen[data-screen="game"] #game-event:has(.encounter-card),
+html[data-choice-stack="1"] .screen[data-screen="game"] #game-event:has(.encounter-card) {
+  top: max(calc(var(--hud-clear, 110px) + 160px), calc(40vh + 4px)) !important;
+  bottom: 8px !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: hidden !important;
+}
+.screen[data-screen="game"] .encounter-card {
+  min-height: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+.screen[data-screen="game"] .encounter-card .event-scroll,
+.screen[data-screen="game"] .encounter-card .story-copy,
+.screen[data-screen="game"] .encounter-flavor {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: 28vh !important;
+  overflow: auto !important;
+}
+.screen[data-screen="game"] .encounter-card .event-choices {
+  flex: 0 0 auto !important;
+  overflow: visible !important;
+}
+.crow:focus,
+.crow.slider:focus,
+.crow.slider .track:focus {
+  outline: none !important;
+}
+html[data-modality="keys"] .crow.focused,
+html[data-modality="keys"] .crow.slider.focused,
+html[data-modality="keys"] .crow.slider.focused .track,
+.crow.slider .track:focus-visible,
+.crow.slider:focus-visible {
+  outline: 2px solid #fff8ea !important;
+  outline-offset: -4px !important;
+  box-shadow: inset 0 0 0 2px rgba(255, 248, 234, .85) !important;
+}
+.screen[data-screen="game"] #game-menu {
+  right: 0 !important;
+  left: auto !important;
+  width: max-content !important;
+  max-width: min(240px, 70vw) !important;
+}
+/* A short window at 150% makes the style cards taller than the screen. 18px still meets the type floor and lets the whole card sit in the window. */
+@media (max-height: 560px) {
+  .screen[data-screen="newGameSetup"] .cards-row .card .name,
+  .screen[data-screen="newGameSetup"] .cards-row .card .desc,
+  .screen[data-screen="newGameSetup"] .cards-row .card .soon {
+    font-size: 18px !important;
+    line-height: 1.2 !important;
+  }
+  .screen[data-screen="newGameSetup"].active {
+    top: 0 !important;
+    padding: 8px 12px !important;
+  }
+}
+/* Below 1024 the later need grid must not undo the compact row, or the bar exceeds a quarter of the window. */
+@media (max-width: 1023px) {
+  .screen[data-screen="game"] .shell-top {
+    max-height: 25vh !important;
+  }
+  .screen[data-screen="game"] .hud-needs .need {
+    grid-template-areas: "label bar" !important;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) !important;
+  }
+  .screen[data-screen="game"] .need-value { display: none !important; }
+  .screen[data-screen="game"] .home-player-name,
+  .screen[data-screen="game"] .where-when,
+  .screen[data-screen="game"] .need-label,
+  .screen[data-screen="game"] .menu-btn,
+  .screen[data-screen="game"] .home-kicker {
+    font-size: 18px !important;
+    line-height: 1.1 !important;
+  }
 }

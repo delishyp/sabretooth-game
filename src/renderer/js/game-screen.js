@@ -264,7 +264,7 @@
     const { t, $ } = ctx;
     const E = Slice.create({ ...gameData, nameData, looks: ctx.creatorLooks });
     const W = E.W;
-    let s = null; let run = null; let busy = false; let lastSaved = null; let view = 'home'; let tutorialPulse = null; let selectedCat = null; let uiStep = 'main'; let uiMore = false;
+    let s = null; let run = null; let busy = false; let lastSaved = null; let view = 'home'; let tutorialPulse = null; let selectedCat = null; let uiStep = 'main'; let uiMore = false; let sheetDay = null;
     const ph = (id) => (WordBar && WordBar.label ? WordBar.label(id) : id);
     const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
     const framed = (canvas, size, mode) => {
@@ -964,7 +964,9 @@
         };
         const main = el('div', 'sheet-main');
         main.hidden = uiStep !== 'main';
-        main.append(el('p', 'kick', "Today's action"));
+        const head = el('div', 'sheet-head');
+        head.append(el('p', 'kick', "Today's action"), btn('Close', { g: 'closeSheet' }));
+        main.append(head);
         main.append(actRow('Hunt', 'Track prey in this region.', '', { g: 'pickHunt' }, ' is-suggested'));
         main.append(actRow('Rest', 'Rest the day away and get your Energy back.', 'Costs: the day', { g: 'rest' }));
         main.append(actRow('Travel', 'Walk to a neighbouring region.', 'Costs: the day, or more', { g: 'pickTravel' }));
@@ -988,7 +990,13 @@
         tr.append(el('h3', '', t('game.action.travel')));
         for (const o of av.travel) {
           const discovered = s.map.discovered.includes(o.to);
-          tr.append(btn(t.plural('game.action.travelTo', o.days, { region: discovered ? regionName(o.to) : t('game.region.unknown') }), { g: 'travel', to: o.to }, { disabled: !o.allowed, title: o.allowed ? '' : t('game.blocked.edge') }));
+          const wet = W.hasWater(o.to, s.season);
+          const where = discovered ? regionName(o.to) : t('game.region.unknown');
+          const water = t(wet ? 'game.water.yes' : 'game.water.no');
+          const travelBtn = btn(t.plural('game.action.travelTo', o.days, { region: where }) + ' · ' + water, { g: 'travel', to: o.to }, { disabled: !o.allowed, title: o.allowed ? '' : t('game.blocked.edge') });
+          travelBtn.dataset.water = wet ? 'yes' : 'no';
+          travelBtn.dataset.region = o.to;
+          tr.append(travelBtn);
         }
         a.append(main, hunt, rest, tr);
         const primary = $('#day-primary');
@@ -1668,6 +1676,14 @@
     }
     function render() {
       if (!s) return;
+      if (s.phase === 'day' && sheetDay !== s.day) {
+        sheetDay = s.day;
+        const box = $('#game-actions');
+        const av0 = E.available(s);
+        if (box && !(av0 && (av0.forced || av0.talkOnly))) box.hidden = true;
+        uiStep = 'main';
+        uiMore = false;
+      }
       if (s.phase === 'day') uiStep = 'main';
       if (Unlocks) Unlocks.persist(s);
       const dock = $('#home-dock');
@@ -1751,7 +1767,7 @@
       const promised = !!(s.conversation && s.conversation.cats && Object.values(s.conversation.cats).some((c) => (c.facts || []).some((f) => f.promise || f.promiseId)));
       const own = W.ownership(s.map.claims, s.region);
       return {
-        day: s.day, inScene: s.phase !== 'day', thirstShown, low, inWindow, seasonOver,
+        day: s.day, inScene: s.phase !== 'day', thirstShown, thirst: s.needs.thirst, low, inWindow, seasonOver,
         founded: !!(rec.pride && rec.pride.name), mate, routeIntent: rec.routeIntent || null,
         courtCat: courtCat ? { name: courtCat.name } : null,
         bondEligible: met.some((n) => stageOf(n) && stageOf(n) !== 'none' && !bonded(n)),
@@ -1957,6 +1973,14 @@
         if (box) box.open = !box.open;
         return;
       }
+      if (d.g === 'closeSheet') {
+        const box = $('#game-actions');
+        if (box) box.hidden = true;
+        uiStep = 'main';
+        uiMore = false;
+        render();
+        return;
+      }
       if (d.g === 'openActions') {
         const box = $('#game-actions');
         if (box) box.hidden = false;
@@ -2084,8 +2108,25 @@
       }
     }
 
+    function back() {
+      const box = $('#game-actions');
+      if (box && !box.hidden && s && s.phase === 'day') {
+        if (uiStep === 'hunt' || uiStep === 'travel' || uiMore) {
+          uiStep = 'main';
+          uiMore = false;
+          renderActions();
+          return true;
+        }
+        box.hidden = true;
+        uiStep = 'main';
+        render();
+        return true;
+      }
+      return false;
+    }
+
     return {
-      E, start, resume, render, renderSummary, onClick, focusScope, refocus,
+      E, start, resume, render, renderSummary, onClick, focusScope, refocus, back,
       state: () => s, setState: (x) => { s = x; }, run: () => run, act, lastSaved: () => lastSaved, busy: () => busy
     };
   }

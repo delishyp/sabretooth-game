@@ -84,6 +84,7 @@
   }
   if (document.fonts) document.fonts.ready.then(() => fitActive());
   let relayoutFrame = 0;
+  let relayoutSerial = 0;
   function scheduleRelayout() {
     if (relayoutFrame) cancelAnimationFrame(relayoutFrame);
     relayoutFrame = requestAnimationFrame(() => {
@@ -92,6 +93,8 @@
         scale();
         if (typeof window !== 'undefined' && window.__relayoutGame) window.__relayoutGame();
         revealCreatorActions();
+        relayoutSerial += 1;
+        document.documentElement.dataset.relayout = String(relayoutSerial);
       });
     });
   }
@@ -100,22 +103,10 @@
     const screen = document.querySelector('.screen[data-screen="creator"].active');
     if (!screen) return;
     const panel = document.getElementById('creator-panel');
-    const actions = document.getElementById('creator-actions');
-    if (panel) {
-      const focused = panel.querySelector('.crow.focused, .track.focused');
-      if (focused) {
-        const pr = panel.getBoundingClientRect();
-        const fr = focused.getBoundingClientRect();
-        if (fr.bottom > pr.bottom) panel.scrollTop += fr.bottom - pr.bottom;
-        else if (fr.top < pr.top) panel.scrollTop -= pr.top - fr.top;
-      }
-    }
-    if (!actions) return;
-    const box = actions.getBoundingClientRect();
-    const host = actions.parentElement;
-    if (host && box.bottom > window.innerHeight - 4) {
-      host.scrollTop += box.bottom - (window.innerHeight - 8);
-    }
+    screen.scrollTop = 0;
+    const side = screen.querySelector('.creator-side');
+    if (side) side.scrollTop = 0;
+    if (panel) panel.scrollTop = 0;
   }
   addEventListener('resize', scheduleRelayout);
   if (api.onWindowChrome) api.onWindowChrome(() => scheduleRelayout());
@@ -1458,6 +1449,7 @@
     if (state === 'settings') return leaveSettings();
     if (state === 'root') return quit();
     if (state === 'creator') return creatorDispatch('back');
+    if (state === 'game' && game && game.back && game.back()) return;
     if (state === 'game' || state === 'summary') return leaveGame();
     if (state === 'loadRunExpanded') { const id = expandedRunId; expandedRunId = null; show('load', `.run[data-run-id="${id}"]`); return; }
     clearInterval(creditsTimer);

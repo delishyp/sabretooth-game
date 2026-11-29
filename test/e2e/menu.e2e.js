@@ -79,12 +79,18 @@ async function fitButtonsAtDeviceScaleOnce(dsf) {
           for (const el of document.querySelectorAll('.screen.active button')) {
             const r = el.getBoundingClientRect();
             if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue;
-            const port = el.closest('.screen');
-            if (port) {
+            let port = el.parentElement;
+            let excused = false;
+            while (port && port !== document.body) {
               const ps = getComputedStyle(port);
               const pr = port.getBoundingClientRect();
-              if (/(auto|scroll)/.test(ps.overflowY) && pr.top >= -1 && pr.bottom <= H + 1 && pr.left >= -1 && pr.right <= W + 1 && r.left >= -1 && r.right <= W + 1 && (r.top < -0.5 || r.bottom > H + 0.5)) continue;
+              if (/(auto|scroll)/.test(ps.overflowY) && pr.top >= -1 && pr.bottom <= H + 1 && pr.left >= -1 && pr.right <= W + 1 && r.left >= -1 && r.right <= W + 1 && (r.top < -0.5 || r.bottom > H + 0.5)) {
+                excused = true;
+                break;
+              }
+              port = port.parentElement;
             }
+            if (excused) continue;
             if (r.left < -0.5 || r.top < -0.5 || r.right > W + 0.5 || r.bottom > H + 0.5) {
               out.push(`${el.id || el.className || el.tagName} [${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}] in ${W}×${H} dpr ${devicePixelRatio}`);
             }
