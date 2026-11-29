@@ -15,7 +15,16 @@
     const t = (id, vars = {}) => {
       const s = map[id];
       if (s === undefined) return `⟦${id}⟧`;
-      return s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+      return s.replace(/\{(\w+)\}/g, (m, k, offset) => {
+        if (!(k in vars)) return m;
+        let value = String(vars[k]);
+        if (k === 'region' || k === 'zoneName' || k === 'regionName' || k === 'place') {
+          const prev = s.slice(0, offset).replace(/\s+$/, '');
+          const lower = prev && /[A-Za-z,]/.test(prev.charAt(prev.length - 1));
+          if (lower) value = value.replace(/^The /, 'the ');
+        }
+        return value;
+      });
     };
     t.has = (id) => id in map;
     /**

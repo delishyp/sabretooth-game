@@ -10,7 +10,7 @@ Owner: Saga. All 30 region ids follow `docs/design/map-v1.md`; descriptions are 
     "map.region.bonefield.description": "Herd trails cross open grass between the bones of mammoths. There is little cover here, and distant hunters are easy to see.",
     "map.region.mistwood.description": "Pine roots sink into marsh, and narrow trails disappear into fog. Deer scent drifts between the trunks, mingled with the scent of other cats.",
     "map.region.greywater_ford.description": "Hoofprints crowd the shallow crossing, where the river keeps moving even in winter. Rival scent marks cover the banks.",
-    "map.region.split_rock.description": "A great cracked boulder rises above the grass, its base marked by cats from across the Vale. No pride claims this old meeting ground.",
+    "map.region.split_rock.description": "A great cracked boulder rises above the grass, its base marked by cats from across the Vale. No pride claims this old meeting ground. There's no water here.",
     "map.region.drowned_mere.description": "Reeds fringe the wide, still water, and geese call across the shallows. In spring, ice can hold its shape long after it has lost its strength.",
     "map.region.tar_seeps.description": "Black pools lie between patches of trampled earth, thick with the smell of trapped prey. Carrion draws you closer; the ground gives beneath your paws.",
     "map.region.bears_throat.description": "The gorge narrows between cold stone walls, carrying a heavy bear scent. Claw marks score the rock beside the den.",
@@ -21,7 +21,7 @@ Owner: Saga. All 30 region ids follow `docs/design/map-v1.md`; descriptions are 
     "map.region.north_pass.description": "A high gap cuts through the mountains, narrowing beneath steep snowfields. The route is long, and falling snow can bury the trail.",
     "map.region.horse_meadows.description": "Horses graze the wind-swept meadows above the river. Low folds in the ground offer cover to a patient hunter.",
     "map.region.upper_greywater.description": "The upper river runs fast between stony banks. Hoofprints crowd the shallows, though spring floods can wash a trail away overnight.",
-    "map.region.salt_flats.description": "Pale crust stretches between sparse tufts of grass. Tracks are easy to find here; fresh water and prey are harder.",
+    "map.region.salt_flats.description": "Pale crust stretches between sparse tufts of grass. Tracks are easy to find here, but prey is harder.",
     "map.region.herd_trail.description": "Generations of hooves have worn a broad trail through the steppe. Herd scent draws hunters here, and wolves follow the same route.",
     "map.region.tallgrass.description": "Tall grass closes over narrow animal trails, broken by shallow seasonal pools. You can hear movement long before you see what made it.",
     "map.region.south_range.description": "Open grassland rolls towards the dry southern hills. There is prey to follow, but wolf tracks cross the game trails.",
@@ -34,7 +34,7 @@ Owner: Saga. All 30 region ids follow `docs/design/map-v1.md`; descriptions are 
     "map.region.east_saddle.description": "An exposed saddle links the heights above the lake and the southern hills. Loose rock and steep snowfields make the crossing slow.",
     "map.region.claw_gorge.description": "Narrow ledges run between walls scored by bear claws. There is little room to turn when something larger comes along the path.",
     "map.region.wolf_run.description": "A hard-worn trail threads through dry wolf country. Fresh prints overlap the old, and scent marks cover the stones along the way.",
-    "map.region.camel_ridge.description": "Camel trails cross the dry ridge on their way to summer grazing. Water is scarce, and wolf scent reaches up from the neighbouring hills."
+    "map.region.camel_ridge.description": "Camel trails cross the dry ridge on their way to summer grazing. Wolf scent reaches up from the neighbouring hills."
   }
 }
 ```

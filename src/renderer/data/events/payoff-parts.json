@@ -1,0 +1,93 @@
+{
+ "_note": "Saga, PR10 N1+N2: parts for payoffs-v0.2.json. Each joins with one space to the row's existing text exactly.",
+ "parts": {
+  "1.3_knows_name_opener[2]": [
+   { "say": "{playerName}." },
+   { "beat": "{catName} doesn't come any closer." },
+   { "say": "So you came back." }
+  ],
+  "1.5_seeking_company_gossip_opener[0]": [
+   { "say": "Someone told me you're looking for company out there. Honestly? So am I." }
+  ],
+  "1.5_seeking_company_gossip_opener[2]": [
+   { "beat": "{catName} keeps a little way off." },
+   { "say": "I heard you're after company. I'm only passing on what I was told." }
+  ],
+  "2.1_rendezvous/ask_meet/text[0]": [
+   { "say": "Tomorrow? Yes!" },
+   { "beat": "{catName} doesn't even stop to think." },
+   { "say": "I'll be there." }
+  ],
+  "2.1_rendezvous/ask_meet/text[1]": [
+   { "beat": "{catName} thinks about it, then nods." },
+   { "say": "{zoneName}, tomorrow. All right." }
+  ],
+  "2.1_rendezvous/ask_meet/text[2]": [
+   { "say": "Maybe, if I'm passing this way." },
+   { "beat": "{catName} looks off to the side, but it sounds more like a yes." }
+  ],
+  "2.1_rendezvous/say_goodbye": [
+   { "say": "Bye, then." },
+   { "beat": "You go your separate ways. {catName} glances back before the trail bends out of sight." }
+  ],
+  "2.2_you_came[0]": [
+   { "beat": "{catName} is already waiting and comes to meet you." },
+   { "say": "You came!" }
+  ],
+  "2.2_you_came[1]": [
+   { "beat": "{catName} is waiting at {zoneName} and gets up when you arrive." },
+   { "say": "You came." }
+  ],
+  "2.2_you_came[2]": [
+   { "beat": "{catName} is there, trying not to look like a cat who's been waiting." },
+   { "say": "Oh. You came. Good." }
+  ],
+  "2.3_i_waited/opener[0]": [
+   { "say": "I waited for you at {zoneName}." },
+   { "beat": "{catName} sounds more hurt than angry." },
+   { "say": "Did something happen?" }
+  ],
+  "2.3_i_waited/opener[1]": [
+   { "say": "I waited for you at {zoneName}." },
+   { "beat": "{catName} waits to hear why." }
+  ],
+  "2.3_i_waited/opener[2]": [
+   { "beat": "{catName}'s bobtail twitches." },
+   { "say": "I waited at {zoneName}. I won't make a habit of that." }
+  ],
+  "2.3_i_waited/choices/explain": [
+   { "beat": "You tell {catName} what kept you." },
+   { "say": "All right. I can understand that." }
+  ],
+  "2.3_i_waited/choices/repair": [
+   { "beat": "{catName} lets it go." },
+   { "say": "Thanks for saying it." }
+  ],
+  "2.3_i_waited/choices/leave": [
+   { "beat": "You don't answer, and {catName} doesn't ask again." }
+  ],
+  "3.3_ate_whole_thing/opener[0]": [
+   { "say": "You ate that whole kill and didn't even look at me!" },
+   { "beat": "{catName} sounds more amazed than cross." }
+  ],
+  "3.3_ate_whole_thing/opener[1]": [
+   { "say": "You ate that whole kill right in front of me." },
+   { "beat": "{catName} says it lightly, but waits for your answer." }
+  ],
+  "3.3_ate_whole_thing/opener[2]": [
+   { "say": "You ate the whole kill in front of me." },
+   { "beat": "{catName} clearly saw every bite." }
+  ],
+  "3.3_ate_whole_thing/choices/promise_share": [
+   { "beat": "{catName}'s ears come up." },
+   { "say": "I'll hold you to that." }
+  ],
+  "3.3_ate_whole_thing/choices/my_kill": [
+   { "say": "Fine. It was yours." },
+   { "beat": "{catName} turns a little away from you." }
+  ],
+  "3.3_ate_whole_thing/choices/leave": [
+   { "beat": "You don't answer that, and {catName} lets it drop." }
+  ]
+ }
+}
