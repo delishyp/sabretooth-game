@@ -1,4 +1,4 @@
-// Painted r4.5 tiger stack through the live compositor. Full-size max diff 0 vs tiger45/out.
+// Painted r4.5 tiger stack through the live compositor. Full-size max diff 0 vs qa/tiger45/ref/out.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
