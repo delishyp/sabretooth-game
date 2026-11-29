@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const Compositor = require('../src/renderer/js/compositor');
+const Tiger = require('../src/renderer/js/tiger-stack');
 
 const root = path.join(__dirname, '..');
 const art = path.join(root, 'assets', 'portraits', 'tiger45');
@@ -35,20 +36,15 @@ function fakeCanvas() {
   return canvas;
 }
 function maxDiff(actual, file) {
-  const py = `
-from PIL import Image
-import numpy as np, sys
-ref = np.array(Image.open(sys.argv[1]).convert('RGBA'))
-raw = np.frombuffer(sys.stdin.buffer.read(), dtype=np.uint8)
-if raw.size != ref.size:
-    print('size', raw.size, ref.size)
-    raise SystemExit(2)
-raw = raw.reshape(ref.shape)
-d = np.abs(ref.astype(int) - raw.astype(int))
-print(int(d.max()))
-`;
-  const out = execFileSync('python3', ['-c', py, file], { input: Buffer.from(actual), encoding: 'utf8' }).trim();
-  return Number(out);
+  const decoded = Tiger.decodePng(fs.readFileSync(file));
+  const ref = decoded.samples;
+  assert.strictEqual(ref.length, actual.length, file);
+  let max = 0;
+  for (let i = 0; i < ref.length; i++) {
+    const d = Math.abs(ref[i] - actual[i]);
+    if (d > max) max = d;
+  }
+  return max;
 }
 
 test('the live compositor matches tiger45/out at max diff 0 for all 12 coats', async () => {
