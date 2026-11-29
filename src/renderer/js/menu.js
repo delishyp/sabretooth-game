@@ -983,6 +983,18 @@
       paintJobs.set(cv, { spec: { portraitId: null, sex: c.sex, name: c.name, look: c, genes: Creator.genesFor(c) }, opts: { mode: 'full', place: 'creator', compose: true } });
       const a = await poseAssets(PortraitView.sharedPose(portraitReg));
       const genes = Creator.genesFor(c);
+      if (Compositor.tigerCoatName(genes)) {
+        const off = document.createElement('canvas');
+        const res = await Compositor.compose(a.manifest, genes, Object.assign({}, composeOpts(a, off), { sex: c.sex }));
+        if (token !== preview.token) return;
+        cv.width = off.width; cv.height = off.height;
+        cv.getContext('2d').drawImage(off, 0, 0);
+        cv.dataset.portraitMode = 'full';
+        cv._full = off; cv._portraitId = null; cv.dataset.runtime = '1'; cv.dataset.portraitId = ''; cv.dataset.artGap = '0';
+        Object.assign(preview, { ms: performance.now() - t0, drawn: res.drawn, skipped: res.skipped, pose: a.pose, rendered: key });
+        preview.log.push({ key, ms: preview.ms });
+        return;
+      }
       const plateKey = [a.pose, c.sex, c.coat, c.markings, c.eyes, c.oddEyes, c.eyeRight || ''].join('|');
       let plate = preview.plates.get(plateKey);
       if (!plate) {
@@ -1275,7 +1287,8 @@
       const cub = !!(art && art.stage === 'cub');
       const stage = art ? art.stage : (spec && (spec.lifeStage || spec.stage));
       if (cub) entry.file = null;
-      const composed = cub || !!(opts.compose && (spec.genes || spec.look)) || (!entry.file && (spec.genes || spec.look));
+      const tiger = Compositor.tigerCoatName(composeGenes(spec));
+      const composed = cub || !!tiger || !!(opts.compose && (spec.genes || spec.look)) || (!entry.file && (spec.genes || spec.look));
       let head = cub ? art.crop : (Modes ? Modes.cropFor(spec) : entry.head);
       let shownId = entry.runtime ? null : entry.id;
       let runtime = entry.runtime;
@@ -1284,7 +1297,7 @@
         try {
           const a = await poseAssets(pose);
           if (!still()) return { ok: true, id: null, runtime: true, stale: true };
-          await Compositor.compose(a.manifest, composeGenes(spec), Object.assign({}, composeOpts(a, off), { lifeStage: stage || 'adult' }));
+          await Compositor.compose(a.manifest, composeGenes(spec), Object.assign({}, composeOpts(a, off), { lifeStage: stage || 'adult', sex: (spec && (spec.sex || (spec.look && spec.look.sex))) || undefined }));
           shownId = 'composed';
           runtime = true;
         } catch (err) {

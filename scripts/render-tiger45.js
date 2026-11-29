@@ -8,7 +8,7 @@ const os = require('os');
 const HomeScene = require('../src/renderer/js/home-scene.js');
 
 const root = path.join(__dirname, '..');
-const art = path.join(root, 'qa', 'layered-v2');
+const art = path.join(root, 'assets', 'portraits', 'tiger45');
 const outDir = path.join(root, 'qa', 'tiger45');
 const settings = JSON.parse(fs.readFileSync(path.join(art, 'stripe_settings.json'), 'utf8'));
 // Layered-v2 coat fills the stripe settings were tuned against (breeding-cubs §3.2).

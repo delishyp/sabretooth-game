@@ -1,0 +1,526 @@
+{
+ "cleanup_fallback_px": 531,
+ "claw_fix": {
+  "missed_claw_px": 490,
+  "missed_claw_bbox": [
+   152,
+   786,
+   871,
+   821
+  ],
+  "other_region_px_moved": {
+   "claws": 8,
+   "sabers": 0
+  },
+  "post_pass_px_moved": {
+   "claws": 2,
+   "sabers": 0
+  }
+ },
+ "mouth_soft_rim_px_to_coat": 3,
+ "seam_ink_px": 220,
+ "bare_seam_px_before": 39,
+ "centreline_shift_px": {
+  "new_to_old_p99": 0.0,
+  "new_to_old_max": 1.0,
+  "old_to_new_p99": 0.0,
+  "old_to_new_max": 1.0,
+  "new_to_old_mean": 0.004634651415047826,
+  "frac_new_within_1px": 1.0
+ },
+ "iso_edge_changed_px": 133,
+ "iso_edge_px_total": 22401,
+ "depth": {
+  "T": [
+   0.5281,
+   0.1816,
+   0.9135,
+   0.9755
+  ],
+  "drops": [
+   4,
+   1
+  ],
+  "parts": [
+   "trunk",
+   "forequarter",
+   "neck",
+   "chest",
+   "skull",
+   "muzzle",
+   "jaw",
+   "ear_n",
+   "ear_f",
+   "tuft",
+   "nh_paw",
+   "fh_paw",
+   "nf_paw",
+   "ff_paw",
+   "tail",
+   "nh_gaskin",
+   "nh_shank",
+   "fh_leg",
+   "nf_arm",
+   "ff_leg"
+  ],
+  "light": [
+   -0.62,
+   -0.62,
+   0.58
+  ],
+  "q": {
+   "wrap": 0.3,
+   "cast_k": 0.55,
+   "ao_k": 0.5,
+   "deep_k": 0.3,
+   "deep_range": 150.0,
+   "q1": 53,
+   "q2": 21,
+   "qh": 91,
+   "qh2": 98,
+   "ss": 4,
+   "jag_px": 2.5,
+   "wob_px": 4.0,
+   "gmin": 0.006,
+   "cap": 30.0,
+   "minc": 300,
+   "holes": 300,
+   "rim_w": 4.0,
+   "rim_t": 0.35,
+   "form_keep": 0.35,
+   "ao_edge": 22.0,
+   "drops": [
+    0.33,
+    0.22,
+    0.14
+   ],
+   "blur2": 4.0,
+   "gmin2": 0.012,
+   "calm": [
+    [
+     1020,
+     150,
+     105,
+     95,
+     0.35
+    ]
+   ]
+  }
+ },
+ "cel": {
+  "q": [
+   52,
+   14,
+   84
+  ],
+  "drops": [
+   0.33,
+   0.22
+  ],
+  "hi": 0.14,
+  "jag": 0.24,
+  "aa": 0.01,
+  "form_keep": 0.6,
+  "tint_k": [
+   0.74,
+   1.0,
+   1.32
+  ],
+  "cast_px": 11880
+ },
+ "volume": {
+  "light": [
+   -0.542,
+   -0.678,
+   0.497
+  ],
+  "R_global": 70.0,
+  "groove_depth": 22.0,
+  "k_groove": 0.3,
+  "groove_blur": 10.0,
+  "wrap": 0.45,
+  "Vf_p5_p50_p95": [
+   0.45,
+   0.671,
+   1.14
+  ],
+  "far_leg_px": 58724
+ },
+ "local_lifts": {
+  "paws": "y>735 ramp 25px, keep 25% of shadow",
+  "tail_tuft": "x<215, y365-470, keep 60% of shadow"
+ },
+ "mouth_fill_tone": {
+  "px": 281,
+  "mean_G": 0.29621621549119065
+ },
+ "jaw_wash": {
+  "box": [
+   1003,
+   203,
+   1055,
+   248
+  ],
+  "px": 285,
+  "min_W": 0.3812343942097784
+ },
+ "fur_amp": 0.01,
+ "shading_ref": 0.8470588235294119,
+ "under_nose_dark_px": {
+  "region": [
+   995,
+   186,
+   1130,
+   262
+  ],
+  "lum": 0.35,
+  "moved_to_mouth_layer": 463,
+  "from_body": 463
+ },
+ "mouth_pockets": {
+  "box": [
+   980,
+   170,
+   1140,
+   275
+  ],
+  "max_px": 100,
+  "ring_mouth_min": 0.9,
+  "list": [
+   {
+    "bbox": [
+     1121,
+     186,
+     1121,
+     186
+    ],
+    "px": 1,
+    "mean_lum": 0.56,
+    "ring_mouth": 0.88,
+    "cls": "fur",
+    "body_px_before": 1
+   },
+   {
+    "bbox": [
+     1118,
+     188,
+     1118,
+     188
+    ],
+    "px": 1,
+    "mean_lum": 0.5,
+    "ring_mouth": 0.75,
+    "cls": "fur",
+    "body_px_before": 1
+   },
+   {
+    "bbox": [
+     1101,
+     188,
+     1122,
+     227
+    ],
+    "px": 477,
+    "mean_lum": 0.94,
+    "ring_mouth": 0.96,
+    "cls": "fur",
+    "body_px_before": 477
+   },
+   {
+    "bbox": [
+     1117,
+     189,
+     1117,
+     189
+    ],
+    "px": 1,
+    "mean_lum": 0.51,
+    "ring_mouth": 0.5,
+    "cls": "fur",
+    "body_px_before": 1
+   },
+   {
+    "bbox": [
+     1028,
+     220,
+     1028,
+     220
+    ],
+    "px": 1,
+    "mean_lum": 0.5,
+    "ring_mouth": 1.0,
+    "cls": "mouth",
+    "body_px_before": 0,
+    "whole_px": 2,
+    "whole_body_px_before": 0
+   },
+   {
+    "bbox": [
+     1089,
+     220,
+     1100,
+     223
+    ],
+    "px": 32,
+    "mean_lum": 0.84,
+    "ring_mouth": 1.0,
+    "cls": "mouth",
+    "body_px_before": 31,
+    "whole_px": 40,
+    "whole_body_px_before": 36
+   },
+   {
+    "bbox": [
+     1026,
+     221,
+     1026,
+     221
+    ],
+    "px": 1,
+    "mean_lum": 0.55,
+    "ring_mouth": 1.0,
+    "cls": "mouth",
+    "body_px_before": 0,
+    "whole_px": 1,
+    "whole_body_px_before": 0
+   },
+   {
+    "bbox": [
+     1024,
+     222,
+     1024,
+     222
+    ],
+    "px": 1,
+    "mean_lum": 0.59,
+    "ring_mouth": 1.0,
+    "cls": "mouth",
+    "body_px_before": 0,
+    "whole_px": 1,
+    "whole_body_px_before": 0
+   },
+   {
+    "bbox": [
+     1022,
+     223,
+     1022,
+     223
+    ],
+    "px": 1,
+    "mean_lum": 0.61,
+    "ring_mouth": 1.0,
+    "cls": "mouth",
+    "body_px_before": 0,
+    "whole_px": 1,
+    "whole_body_px_before": 0
+   },
+   {
+    "bbox": [
+     1020,
+     224,
+     1020,
+     224
+    ],
+    "px": 1,
+    "mean_lum": 0.6,
+    "ring_mouth": 1.0,
+    "cls": "mouth",
+    "body_px_before": 1,
+    "whole_px": 1,
+    "whole_body_px_before": 1
+   },
+   {
+    "bbox": [
+     1088,
+     224,
+     1088,
+     224
+    ],
+    "px": 1,
+    "mean_lum": 0.58,
+    "ring_mouth": 1.0,
+    "cls": "mouth",
+    "body_px_before": 0,
+    "whole_px": 40,
+    "whole_body_px_before": 0
+   },
+   {
+    "bbox": [
+     1031,
+     225,
+     1031,
+     225
+    ],
+    "px": 1,
+    "mean_lum": 0.52,
+    "ring_mouth": 1.0,
+    "cls": "mouth",
+    "body_px_before": 0,
+    "whole_px": 1,
+    "whole_body_px_before": 0
+   },
+   {
+    "bbox": [
+     1030,
+     226,
+     1030,
+     226
+    ],
+    "px": 1,
+    "mean_lum": 0.55,
+    "ring_mouth": 1.0,
+    "cls": "mouth",
+    "body_px_before": 0,
+    "whole_px": 1,
+    "whole_body_px_before": 0
+   },
+   {
+    "bbox": [
+     1064,
+     228,
+     1104,
+     267
+    ],
+    "px": 1231,
+    "mean_lum": 0.94,
+    "ring_mouth": 0.52,
+    "cls": "fur",
+    "body_px_before": 1231
+   },
+   {
+    "bbox": [
+     1100,
+     228,
+     1100,
+     228
+    ],
+    "px": 1,
+    "mean_lum": 0.59,
+    "ring_mouth": 0.62,
+    "cls": "fur",
+    "body_px_before": 1
+   },
+   {
+    "bbox": [
+     1037,
+     229,
+     1037,
+     229
+    ],
+    "px": 1,
+    "mean_lum": 0.51,
+    "ring_mouth": 1.0,
+    "cls": "mouth",
+    "body_px_before": 0,
+    "whole_px": 1,
+    "whole_body_px_before": 0
+   },
+   {
+    "bbox": [
+     1036,
+     230,
+     1036,
+     230
+    ],
+    "px": 1,
+    "mean_lum": 0.51,
+    "ring_mouth": 1.0,
+    "cls": "mouth",
+    "body_px_before": 0,
+    "whole_px": 1,
+    "whole_body_px_before": 0
+   },
+   {
+    "bbox": [
+     992,
+     239,
+     992,
+     239
+    ],
+    "px": 1,
+    "mean_lum": 0.58,
+    "ring_mouth": 0.0,
+    "cls": "fur",
+    "body_px_before": 1
+   },
+   {
+    "bbox": [
+     1092,
+     263,
+     1092,
+     263
+    ],
+    "px": 1,
+    "mean_lum": 0.55,
+    "ring_mouth": 0.0,
+    "cls": "fur",
+    "body_px_before": 1
+   }
+  ],
+  "body_px_filled": 37
+ },
+ "saber_dark_outline_px": 127,
+ "far_eye_catchlight_px": [
+  [
+   1088,
+   120
+  ],
+  [
+   1089,
+   120
+  ],
+  [
+   1088,
+   121
+  ],
+  [
+   1090,
+   123
+  ],
+  [
+   1090,
+   124
+  ],
+  [
+   1090,
+   125
+  ]
+ ],
+ "far_eye": {
+  "px": 68,
+  "centre": [
+   1089.4117647058824,
+   120.55882352941177
+  ],
+  "angle_deg": 73.6790116079765,
+  "almond_axes_px": [
+   5.553911621673308,
+   3.40193775029791
+  ]
+ },
+ "mouth_zone": {
+  "box": [
+   995,
+   180,
+   1130,
+   262
+  ],
+  "px": 11070
+ },
+ "canvas": [
+  1152,
+  864
+ ],
+ "source": "src/female_base.jpg",
+ "look_reference": "src/white_master_23be4cc78193.png",
+ "sex": "female",
+ "mask_px": {
+  "body": 410509,
+  "eye_near": 155,
+  "eye_far": 68,
+  "nose": 514,
+  "sabers": 2218,
+  "claws": 3611,
+  "mouth": 1134
+ }
+}

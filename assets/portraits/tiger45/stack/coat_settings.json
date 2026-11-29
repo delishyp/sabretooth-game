@@ -1,0 +1,44 @@
+{
+ "tan": {
+  "SH_TINT": [
+   0.85,
+   1.0,
+   1.2
+  ]
+ },
+ "pale": {
+  "DETAIL": {
+   "sigma": 2.0,
+   "k_dark": 0.55,
+   "k_light": 1.0
+  }
+ },
+ "black": {
+  "FILL": "#32343A",
+  "BASE_GAIN": null,
+  "CORE_HI": null,
+  "SH_STRENGTH": 1.35,
+  "SH_FLOOR": 0.5,
+  "SH_HI": 0.35,
+  "SH_TINT": [
+   0.75,
+   1.0,
+   1.22
+  ]
+ },
+ "sandy": {
+  "SH_TINT": [
+   0.85,
+   1.0,
+   1.2
+  ]
+ },
+ "brown": {
+  "SH_TINT": [
+   0.92,
+   1.0,
+   1.12
+  ]
+ },
+ "gray": {}
+}
