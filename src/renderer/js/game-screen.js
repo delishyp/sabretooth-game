@@ -1233,7 +1233,10 @@
       const day = document.getElementById('day-end');
       if (day && !day.hidden && day.childElementCount) applyCardShell(day);
       const perk = document.getElementById('perk-modal');
-      if (perk) applyCardShell(perk);
+      if (perk) {
+        const actions = document.getElementById('game-actions');
+        if (actions) actions.hidden = true;
+      }
       const tip = document.getElementById('tutorial-card');
       if (tip) applyCardShell(tip);
       const actions = document.getElementById('game-actions');

@@ -107,7 +107,7 @@ const SHARED = [[853, 480, 1], [1024, 640, 1]];
     }
     for (let i = 0; i < n; i++) {
       let seen = null;
-      for (let step = 0; step < 60; step++) {
+      for (let step = 0; step < 80; step++) {
         seen = await page.evaluate((arg) => {
           const nodes = [...document.querySelectorAll(arg.selector)];
           const btn = nodes[arg.i];
@@ -128,7 +128,10 @@ const SHARED = [[853, 480, 1], [1024, 640, 1]];
           }
           const body = port && port !== document.body ? port : (btn.closest('.card-shell-body') || document.querySelector('.card-shell-body'));
           const br = body ? body.getBoundingClientRect() : null;
-          const dir = !br ? 48 : cy < br.top + 4 ? -48 : cy > br.bottom - 4 ? 48 : 0;
+          const pastWindow = r.bottom > innerHeight - 1 ? 24 : r.top < hudBottom - 1 ? -24 : 0;
+          const pastPort = !br ? 0 : cy < br.top + 4 ? -24 : cy > br.bottom - 4 ? 24 : 0;
+          const covered = !self && /card-shell-foot|card-shell-head|talk-utility|talk-save|event-cast/.test(String((hit && hit.className) || '') + ' ' + (hit && hit.parentElement ? hit.parentElement.className : ''));
+          const dir = covered ? (cy < (br ? br.top + br.height / 2 : innerHeight / 2) ? -24 : 24) : (pastWindow || pastPort);
           return {
             text: (btn.innerText || '').trim().slice(0, 48),
             cx, cy, w: r.width, h: r.height, top: r.top, left: r.left, right: r.right,
@@ -146,7 +149,7 @@ const SHARED = [[853, 480, 1], [1024, 640, 1]];
         }, { selector, i });
         if (!seen || seen.missing || (seen.self && seen.inView)) break;
         if (!seen.canWheel || !seen.dir) break;
-        if (step === 0) await page.evaluate((arg) => {
+        await page.evaluate((arg) => {
           const btn = [...document.querySelectorAll(arg.selector)][arg.i];
           let port = btn && btn.parentElement;
           while (port && port !== document.body) {
