@@ -957,7 +957,11 @@
       c.append(el('p', 'region-desc', t.has(dk) ? t(dk) : t('game.region.descTodo')));
     }
     function renderActions() {
-      const a = $('#game-actions'); a.textContent = ''; const av = E.available(s);
+      const a = $('#game-actions');
+      a.textContent = '';
+      if (a.dataset) delete a.dataset.shell;
+      if (a.classList && typeof a.classList.remove === 'function') a.classList.remove('card-shell');
+      const av = E.available(s);
       const lockedDock = $('#dock-locked');
       if (lockedDock) lockedDock.textContent = '';
       if (av.forced || av.talkOnly) a.hidden = false;
@@ -1098,6 +1102,7 @@
           else child.hidden = !(uiMore && uiStep === 'main');
         }
       }
+      shellCards();
       markMode();
     }
     function talkNote(o) {
@@ -1172,7 +1177,9 @@
       return false;
     }
     function applyCardShell(card) {
-      if (!card || card.dataset.shell === '1' || card.classList.contains('encounter-card')) return card;
+      if (!card || card.classList.contains('encounter-card')) return card;
+      const existing = card.querySelector && card.querySelector('.card-shell-body');
+      if (card.dataset.shell === '1' && existing && existing.parentElement === card) return card;
       card.dataset.shell = '1';
       card.classList.add('card-shell');
       const head = el('header', 'card-shell-head');
@@ -1182,9 +1189,6 @@
       const foot = el('footer', 'card-shell-foot');
       const title = card.querySelector('.event-title, h2');
       if (title) head.append(title);
-      for (const node of [...card.querySelectorAll('.event-cast, .dialogue-heads')]) {
-        if (!head.contains(node)) head.append(node);
-      }
       for (const btn of [...card.querySelectorAll('button')].filter(isShellMain)) foot.append(btn);
       const util = card.querySelector('.talk-utility');
       if (util) foot.append(util);
@@ -1214,10 +1218,10 @@
     }
     function measureShellTop() {
       if (typeof getComputedStyle !== 'function') return;
-      const nodes = [document.querySelector('.shell-top'), document.querySelector('#game-hud'), document.querySelector('#goal-strip')];
+      const nodes = [...document.querySelectorAll('.shell-top, .shell-top *, #goal-strip, #goal-strip *')];
       let bottom = 72;
       for (const node of nodes) {
-        if (!node) continue;
+        if (!node || node.closest('#game-menu')) continue;
         const style = getComputedStyle(node);
         if (style.display === 'none' || style.visibility === 'hidden' || node.hidden) continue;
         const box = node.getBoundingClientRect();
