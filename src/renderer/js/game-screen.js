@@ -830,9 +830,18 @@
           if (!row) return;
           card.dataset.region = row.id || '';
           card.dataset.known = row.known ? '1' : '0';
-          if (!row.known) { card.append(el('h3', '', t(row.unknownKey))); return; }
+          if (!row.known) {
+            card.append(el('h3', '', t(row.unknownKey)));
+            const water = waterWords(s, row.id, W, t);
+            card.append(el('p', 'region-water', water.label));
+            if (water.note) card.append(el('p', 'region-scent', water.note));
+            return;
+          }
           card.append(el('h3', '', row.name));
           if (row.dangerWord) card.append(el('p', 'region-danger', row.dangerWord));
+          const water = waterWords(s, row.id, W, t);
+          card.append(el('p', 'region-water', water.label));
+          if (water.note) card.append(el('p', 'region-scent', water.note));
           if (row.owner) card.append(el('p', 'region-claim', row.owner));
           if (row.arrival) card.append(el('p', 'region-arrival', row.arrival));
           else if (row.descriptionKey && t.has(row.descriptionKey)) card.append(el('p', 'region-desc', t(row.descriptionKey)));
@@ -931,7 +940,9 @@
         }
       }
       fact('danger', dangerLabel, `danger-${dangerBand}`);
-      fact('water', t(W.hasWater(s.region, se) ? 'game.water.yes' : 'game.water.no'));
+      const hereWater = waterWords(s, s.region, W, t);
+      fact('water', hereWater.label);
+      if (hereWater.note) c.append(el('p', 'region-scent', hereWater.note));
       c.append(dl);
       c.append(el('p', 'region-claim', owner));
       if (Territory && visitedHere) {
@@ -990,11 +1001,10 @@
         tr.append(el('h3', '', t('game.action.travel')));
         for (const o of av.travel) {
           const discovered = s.map.discovered.includes(o.to);
-          const wet = W.hasWater(o.to, s.season);
           const where = discovered ? regionName(o.to) : t('game.region.unknown');
-          const water = t(wet ? 'game.water.yes' : 'game.water.no');
-          const travelBtn = btn(t.plural('game.action.travelTo', o.days, { region: where }) + ' · ' + water, { g: 'travel', to: o.to }, { disabled: !o.allowed, title: o.allowed ? '' : t('game.blocked.edge') });
-          travelBtn.dataset.water = wet ? 'yes' : 'no';
+          const water = waterWords(s, o.to, W, t);
+          const travelBtn = btn(t.plural('game.action.travelTo', o.days, { region: where }) + ' · ' + water.label, { g: 'travel', to: o.to }, { disabled: !o.allowed, title: o.allowed ? '' : t('game.blocked.edge') });
+          travelBtn.dataset.water = W.hasWater(o.to, s.season) ? 'yes' : 'no';
           travelBtn.dataset.region = o.to;
           tr.append(travelBtn);
         }
@@ -1382,17 +1392,20 @@
       const ch = el('div', 'event-choices moves');
       if (view.terminal) ch.append(btn(t('game.event.continue'), { g: 'continue' }, { cls: 'primary' }));
       else for (const c of view.choices) ch.append(btn(c.label, { g: 'encounterChoose', choice: c.id }, { disabled: !!c.disabled, title: c.reason || '' }));
-      const util = el('div', 'talk-utility');
-      util.append(btn(t('game.action.save'), { g: 'save' }, { cls: 'talk-save' }));
       const copy = el('div', 'story-copy');
       const title = card.querySelector('.event-title');
       const state = card.querySelector('.statel');
+      const head = card.querySelector('.event-cast, .dialogue-heads');
+      if (head) copy.append(head);
       if (title) copy.append(title);
       if (state) copy.append(state);
-      copy.append(scroll, odds, util);
+      copy.append(scroll, odds);
       const row = el('div', 'story-row');
+      row.tabIndex = 0;
       row.append(copy, ch);
-      card.append(row);
+      const util = el('div', 'talk-utility');
+      util.append(btn(t('game.action.save'), { g: 'save' }, { cls: 'talk-save' }));
+      card.append(row, util);
     }
     function encounterOddsWord(view) {
       if (!Odds) return '';
@@ -1643,7 +1656,7 @@
       const box = $('#game-event'); const p = s.pending;
       const show = s.phase === 'event' || s.phase === 'eventResult';
       box.hidden = !show; $('#game-main').classList.toggle('dimmed', show);
-      if (!show) return;
+      if (!show) { box.textContent = ''; return; }
       box.textContent = ''; const e = E.eventById(p.eventId);
       const card = el('div', 'event-card' + (p && p.leaderCouncil ? ' is-council' : '')); box.append(card);
       maybeFightBars(card);
@@ -1710,6 +1723,7 @@
     }
     function markMode() {
       const game = document.querySelector('.screen[data-screen="game"]');
+      if (document.body) document.body.dataset.encounterScreen = (s && s.pending && s.pending.screenKind) ? '1' : '';
       if (!game || !s) return;
       let mode = 'home';
       if (sceneOpen()) mode = 'scene';
@@ -1836,7 +1850,10 @@
       card.append(row);
       const where = showSpotlight(shown.card.id);
       card.dataset.spotlight = where || 'fallback';
-      $('#game-main').append(card);
+      const reportUp = s.phase === 'day' && s.report;
+      const host = reportUp ? document.querySelector('.screen[data-screen="game"]') : $('#game-main');
+      if (host) host.append(card);
+      if (reportUp) card.dataset.aboveReport = '1';
     }
     function placeTutorial() {
       const card = document.getElementById('tutorial-card');
@@ -2130,5 +2147,14 @@
       state: () => s, setState: (x) => { s = x; }, run: () => run, act, lastSaved: () => lastSaved, busy: () => busy
     };
   }
-  return { create, presentationPrideName, factionStandingText, killShareText, signedNumber, resultCardBeats, speechLine, sparLockDisplay, deerCostText, sizeInSentence, resolveSpeaker, sceneHead, headForBeats, appendSpeakerHead, encounterPanels, territoryLine };
+  /** Known places say Water or No water. A neighbour you have not visited is a scent. Anywhere else is too far. */
+  function waterWords(state, id, api, t) {
+    const wet = !!(api && api.hasWater && api.hasWater(id, state && state.season));
+    const visited = !!(((state && state.map && state.map.visited) || []).includes(id) || (state && state.region === id));
+    if (visited) return { label: t(wet ? 'game.water.yes' : 'game.water.no'), note: '' };
+    const near = ((api && api.neighbours && api.neighbours(state.region)) || []).includes(id);
+    if (near) return { label: t(wet ? 'game.water.smell.yes' : 'game.water.smell.no'), note: t('game.water.wind') };
+    return { label: t('game.water.far'), note: '' };
+  }
+  return { create, waterWords, presentationPrideName, factionStandingText, killShareText, signedNumber, resultCardBeats, speechLine, sparLockDisplay, deerCostText, sizeInSentence, resolveSpeaker, sceneHead, headForBeats, appendSpeakerHead, encounterPanels, territoryLine };
 });

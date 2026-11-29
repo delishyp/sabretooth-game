@@ -111,13 +111,17 @@ const root = path.join(__dirname, '..', '..');
       const buttons = [...document.querySelectorAll('#game-actions .sheet-travel button[data-region]')];
       return buttons.map((b) => {
         const row = rows.find((item) => item.to === b.dataset.region);
-        return { region: b.dataset.region, water: b.dataset.water, text: b.innerText, wet: !!(row && row.water) };
+        const visited = (window.__menuDebug.game().state.map.visited || []).includes(b.dataset.region);
+        const wet = !!(row && row.water);
+        const word = visited ? (wet ? 'Water' : 'No water') : (wet ? 'Smells of water' : 'Smells dry');
+        return { region: b.dataset.region, water: b.dataset.water, text: b.innerText, wet, word };
       });
     });
     assert.ok(waters.length > 0, 'no travel buttons');
     for (const row of waters) {
       assert.strictEqual(row.water, row.wet ? 'yes' : 'no', row.region);
-      assert.ok(row.text.includes(row.wet ? 'Water' : 'No water'), row.text);
+      assert.ok(row.text.includes(row.word), row.text);
+      assert.ok(!/\d/.test(row.word));
     }
     await fit(853, 480, 1);
     const short = await page.evaluate(() => {

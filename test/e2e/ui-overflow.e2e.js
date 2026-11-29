@@ -61,7 +61,8 @@ function auditSource() {
       let n = el.parentElement;
       while (n && n !== document.documentElement) {
         const s = getComputedStyle(n);
-        if (/(auto|scroll|hidden|clip)/.test(s.overflowX + s.overflowY)) {
+        const clips = /auto|scroll|hidden|clip/.test(s.overflowX) || /auto|scroll|hidden|clip/.test(s.overflowY);
+        if (clips) {
           const c = n.getBoundingClientRect();
           box = {
             left: Math.max(box.left, c.left),
@@ -91,10 +92,32 @@ function auditSource() {
         if (w > 8 && h > 8) issues.push({ kind: 'overlap', text: label(controls[i]) + ' | ' + label(controls[j]) });
       }
     }
+    const hiddenClip = (el) => {
+      const r = el.getBoundingClientRect();
+      let box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      let n = el.parentElement;
+      while (n && n !== document.documentElement) {
+        const s = getComputedStyle(n);
+        if (s.overflowX === 'hidden' || s.overflowX === 'clip' || s.overflowY === 'hidden' || s.overflowY === 'clip') {
+          const c = n.getBoundingClientRect();
+          box = {
+            left: Math.max(box.left, c.left),
+            top: Math.max(box.top, c.top),
+            right: Math.min(box.right, c.right),
+            bottom: Math.min(box.bottom, c.bottom)
+          };
+        }
+        n = n.parentElement;
+      }
+      return box;
+    };
     for (const el of controls) {
       el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       const r = el.getBoundingClientRect();
-      if (r.left < -2 || r.top < -2 || r.right > innerWidth + 2 || r.bottom > innerHeight + 2) {
+      const seen = hiddenClip(el);
+      const shown = seen.right - seen.left > 8 && seen.bottom - seen.top > 8
+        && seen.left >= -2 && seen.top >= -2 && seen.right <= innerWidth + 2 && seen.bottom <= innerHeight + 2;
+      if (!shown || r.left < -2 || r.top < -2 || r.right > innerWidth + 2 || r.bottom > innerHeight + 2) {
         issues.push({ kind: 'unreachable', text: label(el), box: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)] });
       }
     }
