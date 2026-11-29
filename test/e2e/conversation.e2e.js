@@ -41,7 +41,7 @@ async function layout(page) {
     const card = document.querySelector('.conversation-card');
     const cast = document.querySelector('.event-cast');
     const name = document.querySelector('.event-cast-name');
-    const scroll = document.querySelector('.event-scroll');
+    const scroll = document.querySelector('.card-shell-body') || document.querySelector('.event-scroll');
     const choices = document.querySelector('.conversation-card .event-choices');
     const buttons = [...choices.querySelectorAll('button')].map((b) => {
       const r = b.getBoundingClientRect();
@@ -64,7 +64,7 @@ async function layout(page) {
       scrollHeight: scroll.scrollHeight, clientHeight: scroll.clientHeight,
       choicesTop: choices.getBoundingClientRect().top,
       choicesLeft: choices.getBoundingClientRect().left,
-      choicesInScroll: scroll.contains(choices),
+      choicesInScroll: !!(document.querySelector('.event-scroll') && document.querySelector('.event-scroll').contains(choices) && document.querySelector('.event-scroll') !== scroll),
       castW: cr.width, castH: cr.height,
       buttons
     };

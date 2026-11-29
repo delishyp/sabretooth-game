@@ -264,7 +264,7 @@
     const { t, $ } = ctx;
     const E = Slice.create({ ...gameData, nameData, looks: ctx.creatorLooks });
     const W = E.W;
-    let s = null; let run = null; let busy = false; let lastSaved = null; let view = 'home'; let tutorialPulse = null; let selectedCat = null; let uiStep = 'main'; let uiMore = false;
+    let s = null; let run = null; let busy = false; let lastSaved = null; let view = 'home'; let tutorialPulse = null; let selectedCat = null; let uiStep = 'main'; let uiMore = false; let sheetDay = null;
     const ph = (id) => (WordBar && WordBar.label ? WordBar.label(id) : id);
     const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
     const framed = (canvas, size, mode) => {
@@ -498,8 +498,11 @@
         button.addEventListener('mouseleave', hideLockTip);
         button.addEventListener('blur', hideLockTip);
       });
+      nav.scrollTop = 0;
     }
+    let lockTipButton = null;
     function placeLockTip(button) {
+      lockTipButton = button;
       let tip = document.getElementById('nav-lock-tip');
       if (!tip) {
         tip = document.createElement('div');
@@ -515,9 +518,31 @@
       tip.style.top = Math.round(box.top) + 'px';
     }
     function hideLockTip() {
+      lockTipButton = null;
       const tip = document.getElementById('nav-lock-tip');
       if (tip) tip.hidden = true;
     }
+    function placeSpotlight() {
+      const ring = document.querySelector('#spotlight .spotlight-ring');
+      const target = document.querySelector('.is-spotlight');
+      if (!ring || !target) return;
+      const box = target.getBoundingClientRect();
+      ring.style.left = Math.round(box.left) + 'px';
+      ring.style.top = Math.round(box.top) + 'px';
+      ring.style.width = Math.round(box.width) + 'px';
+      ring.style.height = Math.round(box.height) + 'px';
+    }
+    function relayoutGame() {
+      placeHudClearFromMenu();
+      placeTutorial();
+      placeSpotlight();
+      const tip = document.getElementById('nav-lock-tip');
+      if (tip && !tip.hidden && lockTipButton && lockTipButton.isConnected) placeLockTip(lockTipButton);
+    }
+    function placeHudClearFromMenu() {
+      if (typeof window !== 'undefined' && window.__placeHudClear) window.__placeHudClear();
+    }
+    if (typeof window !== 'undefined') window.__relayoutGame = relayoutGame;
     function renderHud() {
       const h = $('#game-hud'); h.textContent = '';
       const dayLabel = Unlocks ? Unlocks.topBarDay(s, E.rules.seasonDays) : t('game.dayOf', { day: s.day, days: E.rules.seasonDays, season: t(`season.${s.season}`) });
@@ -805,9 +830,18 @@
           if (!row) return;
           card.dataset.region = row.id || '';
           card.dataset.known = row.known ? '1' : '0';
-          if (!row.known) { card.append(el('h3', '', t(row.unknownKey))); return; }
+          if (!row.known) {
+            card.append(el('h3', '', t(row.unknownKey)));
+            const water = waterWords(s, row.id, W, t);
+            card.append(el('p', 'region-water', water.label));
+            if (water.note) card.append(el('p', 'region-scent', water.note));
+            return;
+          }
           card.append(el('h3', '', row.name));
           if (row.dangerWord) card.append(el('p', 'region-danger', row.dangerWord));
+          const water = waterWords(s, row.id, W, t);
+          card.append(el('p', 'region-water', water.label));
+          if (water.note) card.append(el('p', 'region-scent', water.note));
           if (row.owner) card.append(el('p', 'region-claim', row.owner));
           if (row.arrival) card.append(el('p', 'region-arrival', row.arrival));
           else if (row.descriptionKey && t.has(row.descriptionKey)) card.append(el('p', 'region-desc', t(row.descriptionKey)));
@@ -906,7 +940,9 @@
         }
       }
       fact('danger', dangerLabel, `danger-${dangerBand}`);
-      fact('water', t(W.hasWater(s.region, se) ? 'game.water.yes' : 'game.water.no'));
+      const hereWater = waterWords(s, s.region, W, t);
+      fact('water', hereWater.label);
+      if (hereWater.note) c.append(el('p', 'region-scent', hereWater.note));
       c.append(dl);
       c.append(el('p', 'region-claim', owner));
       if (Territory && visitedHere) {
@@ -921,7 +957,11 @@
       c.append(el('p', 'region-desc', t.has(dk) ? t(dk) : t('game.region.descTodo')));
     }
     function renderActions() {
-      const a = $('#game-actions'); a.textContent = ''; const av = E.available(s);
+      const a = $('#game-actions');
+      a.textContent = '';
+      if (a.dataset) delete a.dataset.shell;
+      if (a.classList && typeof a.classList.remove === 'function') a.classList.remove('card-shell');
+      const av = E.available(s);
       const lockedDock = $('#dock-locked');
       if (lockedDock) lockedDock.textContent = '';
       if (av.forced || av.talkOnly) a.hidden = false;
@@ -939,7 +979,9 @@
         };
         const main = el('div', 'sheet-main');
         main.hidden = uiStep !== 'main';
-        main.append(el('p', 'kick', "Today's action"));
+        const head = el('div', 'sheet-head');
+        head.append(el('p', 'kick', "Today's action"), btn('Close', { g: 'closeSheet' }));
+        main.append(head);
         main.append(actRow('Hunt', 'Track prey in this region.', '', { g: 'pickHunt' }, ' is-suggested'));
         main.append(actRow('Rest', 'Rest the day away and get your Energy back.', 'Costs: the day', { g: 'rest' }));
         main.append(actRow('Travel', 'Walk to a neighbouring region.', 'Costs: the day, or more', { g: 'pickTravel' }));
@@ -963,7 +1005,12 @@
         tr.append(el('h3', '', t('game.action.travel')));
         for (const o of av.travel) {
           const discovered = s.map.discovered.includes(o.to);
-          tr.append(btn(t.plural('game.action.travelTo', o.days, { region: discovered ? regionName(o.to) : t('game.region.unknown') }), { g: 'travel', to: o.to }, { disabled: !o.allowed, title: o.allowed ? '' : t('game.blocked.edge') }));
+          const where = discovered ? regionName(o.to) : t('game.region.unknown');
+          const water = waterWords(s, o.to, W, t);
+          const travelBtn = btn(t.plural('game.action.travelTo', o.days, { region: where }) + ' · ' + water.label, { g: 'travel', to: o.to }, { disabled: !o.allowed, title: o.allowed ? '' : t('game.blocked.edge') });
+          travelBtn.dataset.water = W.hasWater(o.to, s.season) ? 'yes' : 'no';
+          travelBtn.dataset.region = o.to;
+          tr.append(travelBtn);
         }
         a.append(main, hunt, rest, tr);
         const primary = $('#day-primary');
@@ -1055,6 +1102,7 @@
           else child.hidden = !(uiMore && uiStep === 'main');
         }
       }
+      shellCards();
       markMode();
     }
     function talkNote(o) {
@@ -1121,17 +1169,92 @@
       if (!ul.children.length && !played) ul.append(el('li', '', t('game.report.quiet')));
       card.append(ul, btn('Continue', { g: 'dismissReport' }, { cls: 'primary' }));
     }
+    function isShellMain(btn) {
+      if (!btn || btn.tagName !== 'BUTTON') return false;
+      if (btn.closest('.talk-utility')) return false;
+      const g = btn.dataset.g || '';
+      if (g === 'save' || g === 'dismissReport' || g === 'summaryMenu' || g === 'perkLater' || g === 'tutorialOff' || g === 'tutorialDismiss') return true;
+      return false;
+    }
+    function applyCardShell(card) {
+      if (!card || card.classList.contains('encounter-card')) return card;
+      const existing = card.querySelector && card.querySelector('.card-shell-body');
+      if (card.dataset.shell === '1' && existing && existing.parentElement === card) return card;
+      card.dataset.shell = '1';
+      card.classList.add('card-shell');
+      const head = el('header', 'card-shell-head');
+      const body = el('div', 'card-shell-body');
+      body.tabIndex = 0;
+      body.dataset.scroll = 'card';
+      const foot = el('footer', 'card-shell-foot');
+      const title = card.querySelector('.event-title, h2');
+      if (title) head.append(title);
+      for (const node of [...card.querySelectorAll('.event-cast, .dialogue-heads')]) {
+        if (!head.contains(node)) head.append(node);
+      }
+      for (const btn of [...card.querySelectorAll('button')].filter(isShellMain)) foot.append(btn);
+      const util = card.querySelector('.talk-utility');
+      if (util) foot.append(util);
+      for (const node of [...card.querySelectorAll('.talk-utility, .event-choices, .bond-choices, .card-pin')]) {
+        if (!node.querySelector('button') && !node.textContent.trim()) node.remove();
+      }
+      for (const node of [...card.children]) body.append(node);
+      const copy = body.querySelector('.story-copy');
+      if (copy) {
+        const scroll = copy.querySelector('.event-scroll, .event-beat');
+        const meters = copy.querySelector('.relation-meters');
+        const gift = copy.querySelector('.gift-panel');
+        const trade = copy.querySelector('.trade-panel');
+        if (scroll) copy.append(scroll);
+        if (meters) copy.append(meters);
+        if (gift) copy.append(gift);
+        if (trade) copy.append(trade);
+      }
+      card.append(head, body, foot);
+      if (!head.childElementCount) head.hidden = true;
+      if (!foot.childElementCount) foot.hidden = true;
+      body.addEventListener('focusin', (ev) => {
+        const target = ev.target;
+        if (target && target.scrollIntoView) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
+      return card;
+    }
+    function measureShellTop() {
+      if (typeof getComputedStyle !== 'function') return;
+      const nodes = [...document.querySelectorAll('.shell-top, .shell-top *, #goal-strip, #goal-strip *')];
+      let bottom = 72;
+      for (const node of nodes) {
+        if (!node || node.closest('#game-menu')) continue;
+        const style = getComputedStyle(node);
+        if (style.display === 'none' || style.visibility === 'hidden' || node.hidden) continue;
+        const box = node.getBoundingClientRect();
+        if (box.height > 2) bottom = Math.max(bottom, box.bottom);
+      }
+      const top = Math.ceil(bottom + 8) + 'px';
+      document.documentElement.style.setProperty('--shell-top', top);
+      document.documentElement.style.setProperty('--hud-clear', top);
+    }
+    function shellCards() {
+      const eventCard = document.querySelector('#game-event > .event-card, #game-event > .conversation-card');
+      if (eventCard) applyCardShell(eventCard);
+      const day = document.getElementById('day-end');
+      if (day && !day.hidden && day.childElementCount) applyCardShell(day);
+      const perk = document.getElementById('perk-modal');
+      if (perk) {
+        const actions = document.getElementById('game-actions');
+        if (actions) actions.hidden = true;
+      }
+      const tip = document.getElementById('tutorial-card');
+      if (tip) applyCardShell(tip);
+      const actions = document.getElementById('game-actions');
+      if (actions && !actions.hidden && actions.childElementCount) applyCardShell(actions);
+    }
     function renderTalk() {
       const box = $('#game-event'); const view = E.talkView(s);
       const show = !!view;
       box.hidden = !show; $('#game-main').classList.toggle('dimmed', show);
       if (!show) return;
       box.textContent = '';
-      const pinStyle = (node, prop, value) => {
-        if (!node || !node.style) return;
-        if (typeof node.style.setProperty === 'function') node.style.setProperty(prop, value, 'important');
-        else node.style[prop] = value;
-      };
       usePlate('dialogue');
       const card = el('div', 'event-card conversation-card'); card.dataset.node = view.nodeId; card.dataset.cat = view.catId; box.append(card);
       const npc = s.npcs[view.catId];
@@ -1161,43 +1284,17 @@
       for (const line of view.lines) {
         scroll.append(el('p', logClass(line, s.cat), speechLine(line)));
       }
-      pinStyle(scroll, 'height', '120px');
-      pinStyle(scroll, 'min-height', '120px');
-      pinStyle(scroll, 'max-height', '120px');
-      pinStyle(scroll, 'overflow', 'auto');
-      const ch = el('div', 'event-choices');
+      const ch = el('div', 'event-choices card-pin');
       if (view.terminal) ch.append(btn(t('game.event.continue'), { g: 'continue' }, { cls: 'primary' }));
       else for (const c of view.choices) ch.append(btn(c.pause ? t('talk.pause') : c.label, { g: 'choose', choice: c.id, node: view.nodeId, instance: view.instanceId }, { disabled: !!c.disabled, title: c.disabled ? 'Not enough Energy, Hunger, or Thirst.' : '' }));
-      const util = el('div', 'talk-utility');
+      const util = el('div', 'talk-utility card-pin');
       util.append(btn(t('game.action.save'), { g: 'save' }, { cls: 'talk-save' }));
       const copy = el('div', 'story-copy');
       copy.append(meters, scroll, costNote());
-      const row = el('div', 'story-row');
-      const pin = (node) => {
-        pinStyle(node, 'width', '180px');
-        pinStyle(node, 'max-width', '180px');
-        pinStyle(node, 'overflow', 'hidden');
-        pinStyle(node, 'position', 'static');
-      };
-      pin(npcCast);
-      pin(playerCast);
-      pinStyle(row, 'display', 'grid');
-      pinStyle(row, 'grid-template-columns', '180px minmax(0, 1fr) minmax(280px, 1fr) 180px');
-      pinStyle(row, 'align-items', 'center');
-      pinStyle(row, 'gap', '12px');
-      pinStyle(row, 'width', '100%');
+      const row = el('div', 'story-row card-body');
       if (npcCast) row.append(npcCast);
-      row.append(copy, ch, playerCast);
-      pinStyle(card, 'position', 'relative');
-      pinStyle(card, 'display', 'block');
-      pinStyle(card, 'width', '100%');
-      pinStyle(card, 'max-width', 'none');
-      pinStyle(util, 'position', 'absolute');
-      pinStyle(util, 'top', '8px');
-      pinStyle(util, 'left', '200px');
-      pinStyle(util, 'right', 'auto');
-      pinStyle(util, 'z-index', '40');
-      card.append(row, util);
+      row.append(copy, playerCast);
+      card.append(row, ch, util);
       appendTradeGift(copy, npc);
     }
     function questCopy(id, vars) {
@@ -1251,12 +1348,12 @@
       box.textContent = '';
       const card = el('div', 'event-card conversation-card'); card.dataset.node = view.node; box.append(card);
       appendSpeakerHead(card, s.npcs[view.speakerId], (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
-      const scroll = el('div', 'event-scroll');
+      const scroll = el('div', 'event-scroll card-body');
       for (const line of view.lines || []) {
         scroll.append(el('p', logClass(line, s.cat), speechLine(line)));
       }
       card.append(scroll);
-      const ch = el('div', 'event-choices');
+      const ch = el('div', 'event-choices card-pin');
       if (view.node === 'answered') ch.append(btn(t('game.event.continue'), { g: 'continue' }, { cls: 'primary' }));
       else for (const c of view.choices) ch.append(btn(c.label, { g: 'fordChoose', choice: c.id }));
       card.append(ch);
@@ -1273,14 +1370,14 @@
       const card = el('div', 'event-card conversation-card'); card.dataset.node = view.node; card.dataset.cat = view.guardId; box.append(card);
       const guard = s.npcs[view.speakerId || view.guardId];
       appendSpeakerHead(card, guard, (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
-      const scroll = el('div', 'event-scroll');
+      const scroll = el('div', 'event-scroll card-body');
       const lines = view.lines || [];
       if (!lines.length) scroll.append(el('p', 'event-text say tone-npc', view.guardName + ': ' + view.title));
       for (const line of lines) {
         scroll.append(el('p', logClass(line, s.cat), speechLine(line)));
       }
       card.append(scroll);
-      const ch = el('div', 'event-choices');
+      const ch = el('div', 'event-choices card-pin');
       if (view.node === 'done' || view.node === 'review_pending' || view.node === 'unrelated') ch.append(btn(t('game.event.continue'), { g: 'continue' }, { cls: 'primary' }));
       else for (const c of view.choices) ch.append(btn(c.label, { g: 'borderChoose', choice: c.id }));
       card.append(ch);
@@ -1349,17 +1446,20 @@
       const ch = el('div', 'event-choices moves');
       if (view.terminal) ch.append(btn(t('game.event.continue'), { g: 'continue' }, { cls: 'primary' }));
       else for (const c of view.choices) ch.append(btn(c.label, { g: 'encounterChoose', choice: c.id }, { disabled: !!c.disabled, title: c.reason || '' }));
-      const util = el('div', 'talk-utility');
-      util.append(btn(t('game.action.save'), { g: 'save' }, { cls: 'talk-save' }));
       const copy = el('div', 'story-copy');
       const title = card.querySelector('.event-title');
       const state = card.querySelector('.statel');
+      const head = card.querySelector('.event-cast, .dialogue-heads');
+      if (head) copy.append(head);
       if (title) copy.append(title);
       if (state) copy.append(state);
-      copy.append(scroll, odds, util);
+      copy.append(scroll, odds);
       const row = el('div', 'story-row');
+      row.tabIndex = 0;
       row.append(copy, ch);
-      card.append(row);
+      const util = el('div', 'talk-utility');
+      util.append(btn(t('game.action.save'), { g: 'save' }, { cls: 'talk-save' }));
+      card.append(row, util);
     }
     function encounterOddsWord(view) {
       if (!Odds) return '';
@@ -1394,14 +1494,15 @@
       card.dataset.event = p.eventId || '';
       card.dataset.variant = p.variant || '';
       box.append(card);
+      const body = el('div', 'card-body');
       if (p.showPortrait && p.catId && s.npcs[p.catId]) {
         const npc = s.npcs[p.catId];
-        const cv = appendSpeakerHead(card, npc, (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
+        const cv = appendSpeakerHead(body, npc, (spec, canvas, opts) => ctx.portrait(spec, canvas, opts));
         const who = cv && cv.parentNode && cv.parentNode.parentNode;
         if (who) who.append(btn(t('portrait.expand'), { g: 'expandCat', source: 'event-head', name: npc.name }, { cls: 'portrait-expand' }));
-        card.append(relationMeters(npc.id));
+        body.append(relationMeters(npc.id));
       }
-      card.append(el('h2', 'event-title', p.heading || 'Bond'));
+      body.append(el('h2', 'event-title', p.heading || 'Bond'));
       const beatList = E.sceneBeats(s);
       if (beatList) {
         const idx = Math.min(p.beatIndex || 0, beatList.length - 1);
@@ -1409,9 +1510,9 @@
         const prose = el('div', 'event-beat scene-log');
         if (SceneLog) SceneLog.append(prose, shown, { catId: p.catId, playerId: s.cat && s.cat.catId, playerName: s.cat && s.cat.name });
         else prose.append(el('p', logClass(shown, s.cat), speechLine(shown)));
-        card.append(prose);
+        body.append(prose);
         const last = idx >= beatList.length - 1;
-        const ch = el('div', 'bond-choices');
+        const ch = el('div', 'bond-choices card-pin');
         ch.dataset.group = p.group || 'bond';
         if (s.phase === 'eventResult' || !last) {
           ch.append(btn(s.phase === 'event' && !last ? 'Continue' : t('game.event.continue'), { g: s.phase === 'event' && !last ? 'advanceBeat' : 'continue' }, { cls: 'primary' }));
@@ -1421,8 +1522,8 @@
           b.dataset.group = c.group || 'bond';
           ch.append(b);
         }
-        if (s.phase === 'eventResult' && p.summary) card.append(el('p', 'event-text result', p.summary));
-        card.append(ch);
+        if (s.phase === 'eventResult' && p.summary) body.append(el('p', 'event-text result', p.summary));
+        card.append(body, ch);
         return;
       }
       const scroll = el('div', 'event-scroll');
@@ -1431,8 +1532,8 @@
         scroll.append(el('p', logClass(line, s.cat), speechLine(line)));
       }
       if (s.phase === 'eventResult' && p.summary) scroll.append(el('p', 'event-text result', p.summary));
-      card.append(scroll);
-      const ch = el('div', 'bond-choices');
+      body.append(scroll);
+      const ch = el('div', 'bond-choices card-pin');
       ch.dataset.group = p.group || 'bond';
       ch.setAttribute('aria-label', p.heading || 'Bond choices');
       if (s.phase === 'eventResult' || !(p.choices || []).length) ch.append(btn(t('game.event.continue'), { g: 'continue' }, { cls: 'primary' }));
@@ -1441,7 +1542,7 @@
         b.dataset.group = c.group || 'bond';
         ch.append(b);
       }
-      card.append(ch);
+      card.append(body, ch);
     }
     function meetCast(cat, player) {
       const cast = el('div', 'event-cast' + (player ? ' is-player' : ' is-speaker'));
@@ -1610,7 +1711,7 @@
       const box = $('#game-event'); const p = s.pending;
       const show = s.phase === 'event' || s.phase === 'eventResult';
       box.hidden = !show; $('#game-main').classList.toggle('dimmed', show);
-      if (!show) return;
+      if (!show) { box.textContent = ''; return; }
       box.textContent = ''; const e = E.eventById(p.eventId);
       const card = el('div', 'event-card' + (p && p.leaderCouncil ? ' is-council' : '')); box.append(card);
       maybeFightBars(card);
@@ -1643,6 +1744,14 @@
     }
     function render() {
       if (!s) return;
+      if (s.phase === 'day' && sheetDay !== s.day) {
+        sheetDay = s.day;
+        const box = $('#game-actions');
+        const av0 = E.available(s);
+        if (box && !(av0 && (av0.forced || av0.talkOnly))) box.hidden = true;
+        uiStep = 'main';
+        uiMore = false;
+      }
       if (s.phase === 'day') uiStep = 'main';
       if (Unlocks) Unlocks.persist(s);
       const dock = $('#home-dock');
@@ -1651,6 +1760,10 @@
       const land0 = document.getElementById('home-landscape');
       if (land0 && !(s && s.phase === 'encounter')) land0.src = homeLandscapeFile();
       renderChrome(); renderNav(); renderHud(); renderTutorial(); renderPanel(); renderRegion(); renderActions(); renderReport(); renderEvent(); renderPerkModal();
+      measureShellTop();
+      shellCards();
+      if (typeof window !== 'undefined' && window.__placeHudClear) window.__placeHudClear();
+      placeEncounterPanel();
       const spot = document.querySelector('.is-spotlight');
       keepOnePrimary(spot && spot.tagName === 'BUTTON' ? spot : null);
       markMode();
@@ -1668,6 +1781,7 @@
     }
     function markMode() {
       const game = document.querySelector('.screen[data-screen="game"]');
+      if (document.body) document.body.dataset.encounterScreen = (s && s.pending && s.pending.screenKind) ? '1' : '';
       if (!game || !s) return;
       let mode = 'home';
       if (sceneOpen()) mode = 'scene';
@@ -1725,7 +1839,7 @@
       const promised = !!(s.conversation && s.conversation.cats && Object.values(s.conversation.cats).some((c) => (c.facts || []).some((f) => f.promise || f.promiseId)));
       const own = W.ownership(s.map.claims, s.region);
       return {
-        day: s.day, inScene: s.phase !== 'day', thirstShown, low, inWindow, seasonOver,
+        day: s.day, inScene: s.phase !== 'day', thirstShown, thirst: s.needs.thirst, low, inWindow, seasonOver,
         founded: !!(rec.pride && rec.pride.name), mate, routeIntent: rec.routeIntent || null,
         courtCat: courtCat ? { name: courtCat.name } : null,
         bondEligible: met.some((n) => stageOf(n) && stageOf(n) !== 'none' && !bonded(n)),
@@ -1794,7 +1908,39 @@
       card.append(row);
       const where = showSpotlight(shown.card.id);
       card.dataset.spotlight = where || 'fallback';
-      $('#game-main').append(card);
+      const reportUp = s.phase === 'day' && s.report;
+      const host = reportUp ? document.querySelector('.screen[data-screen="game"]') : $('#game-main');
+      if (host) host.append(card);
+      if (reportUp) card.dataset.aboveReport = '1';
+    }
+    function placeEncounterPanel() {
+      const event = document.getElementById('game-event');
+      if (!event || !event.style) return;
+      const style = event.style;
+      const clearTop = () => {
+        if (typeof style.removeProperty === 'function') style.removeProperty('top');
+        else style.top = '';
+      };
+      const boxOf = (node) => (node && typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null);
+      if (event.hidden || !event.querySelector('.encounter-card') || event.querySelector('.card-shell') || typeof event.getBoundingClientRect !== 'function') {
+        clearTop();
+        return;
+      }
+      clearTop();
+      const cssTop = event.getBoundingClientRect().top;
+      const actors = typeof document.querySelectorAll === 'function' ? [...document.querySelectorAll('#game-main > .scene-actor')] : [];
+      const shellBox = boxOf(document.querySelector('.shell-top'));
+      const floor = shellBox && shellBox.height ? shellBox.bottom + 8 : 0;
+      let artBottom = 0;
+      for (const el of actors) {
+        const box = boxOf(el);
+        if (box) artBottom = Math.max(artBottom, box.bottom);
+      }
+      const need = Math.max(floor, artBottom > 0 ? artBottom - 8 : 0);
+      if (!(need > cssTop + 1)) return;
+      const px = Math.round(need) + 'px';
+      if (typeof style.setProperty === 'function') style.setProperty('top', px, 'important');
+      else style.top = px;
     }
     function placeTutorial() {
       const card = document.getElementById('tutorial-card');
@@ -1811,7 +1957,10 @@
       );
       const margin = 12;
       const narrow = window.innerHeight <= 760;
-      const width = Math.max(180, Math.min(narrow ? 260 : 380, window.innerWidth * (narrow ? 0.28 : 0.32)));
+      const railNow = document.querySelector('#home-nav');
+      const railEdge = railNow ? railNow.getBoundingClientRect().right : 0;
+      const room = Math.max(180, window.innerWidth - railEdge - 24);
+      const width = Math.max(180, Math.min(narrow ? 260 : 380, window.innerWidth * (narrow ? 0.28 : 0.32), room));
       const pin = (prop, value) => card.style.setProperty(prop, value, 'important');
       pin('position', 'fixed');
       pin('transform', 'none');
@@ -1819,6 +1968,8 @@
       pin('right', 'auto');
       pin('bottom', 'auto');
       pin('margin', '0');
+      pin('max-height', Math.max(120, window.innerHeight - hudBottom - 16) + 'px');
+      pin('overflow', 'auto');
       const cr = card.getBoundingClientRect();
       const W = window.innerWidth;
       const H = window.innerHeight;
@@ -1831,7 +1982,7 @@
         if (r.width > 4 && r.height > 4 && style.display !== 'none' && style.visibility !== 'hidden' && !node.hidden) blockers.push(r);
       };
       pushBox(target);
-      document.querySelectorAll('.action, #game-actions, #home-nav, .rail, .shell-top, #goal-strip, #day-primary, .home-dock, #game-event').forEach(pushBox);
+      document.querySelectorAll('.action, #game-actions, #home-nav, .rail, .shell-top, #goal-strip, #day-primary, .home-dock, #game-event, #day-end, .card-shell-foot').forEach(pushBox);
       const rail = document.querySelector('#home-nav');
       const railRight = rail ? rail.getBoundingClientRect().right : 0;
       const tr = target ? target.getBoundingClientRect() : null;
@@ -1854,7 +2005,25 @@
         placed = { left, top };
         break;
       }
-      if (!placed) placed = { left: 8, top: Math.min(H - cr.height - 8, hudBottom + 8) };
+      if (!placed) placed = { left: Math.max(8, railRight + 8), top: Math.max(hudBottom + 8, Math.min(H - cr.height - 8, hudBottom + 8)) };
+      const feet = [...document.querySelectorAll('#day-end, .card-shell-foot')].map((node) => node.getBoundingClientRect()).filter((r) => r.width > 4 && r.height > 4);
+      const hitsFoot = (left, top, width, height) => feet.some((b) => left < b.right - 1 && left + width > b.left + 1 && top < b.bottom - 1 && top + height > b.top + 1);
+      if (hitsFoot(placed.left, placed.top, cr.width, cr.height)) {
+        const day = document.getElementById('day-end');
+        const dr = day && !day.hidden ? day.getBoundingClientRect() : null;
+        const gap = dr ? W - dr.right - 16 : 0;
+        if (dr && gap >= 140) {
+          const width = Math.max(140, Math.min(cr.width, gap));
+          pin('width', width + 'px');
+          placed = { left: Math.round(dr.right + 8), top: Math.round(hudBottom + 8), width };
+        } else {
+          let top = hudBottom + 8;
+          const width = Math.min(cr.width, Math.max(140, W - railRight - 24));
+          pin('width', width + 'px');
+          while (top + 80 < H && hitsFoot(railRight + 8, top, width, cr.height)) top += 28;
+          placed = { left: Math.round(Math.max(8, W - width - 8)), top: Math.round(Math.min(top, H - 80)) };
+        }
+      }
       pin('left', Math.round(placed.left) + 'px');
       pin('top', Math.round(placed.top) + 'px');
     }
@@ -1929,12 +2098,21 @@
         if (box) box.open = !box.open;
         return;
       }
+      if (d.g === 'closeSheet') {
+        const box = $('#game-actions');
+        if (box) box.hidden = true;
+        uiStep = 'main';
+        uiMore = false;
+        render();
+        return;
+      }
       if (d.g === 'openActions') {
         const box = $('#game-actions');
         if (box) box.hidden = false;
         uiStep = 'main';
         renderActions();
         placeTutorial();
+        if (typeof window !== 'undefined' && window.__placeHudClear) window.__placeHudClear();
         return;
       }
       if (d.g === 'pickHunt') { uiStep = 'hunt'; $('#game-actions').hidden = false; renderActions(); return; }
@@ -2055,10 +2233,36 @@
       }
     }
 
+    function back() {
+      const box = $('#game-actions');
+      if (box && !box.hidden && s && s.phase === 'day') {
+        if (uiStep === 'hunt' || uiStep === 'travel' || uiMore) {
+          uiStep = 'main';
+          uiMore = false;
+          renderActions();
+          return true;
+        }
+        box.hidden = true;
+        uiStep = 'main';
+        render();
+        return true;
+      }
+      return false;
+    }
+
     return {
-      E, start, resume, render, renderSummary, onClick, focusScope, refocus,
+      E, start, resume, render, renderSummary, onClick, focusScope, refocus, back,
       state: () => s, setState: (x) => { s = x; }, run: () => run, act, lastSaved: () => lastSaved, busy: () => busy
     };
   }
-  return { create, presentationPrideName, factionStandingText, killShareText, signedNumber, resultCardBeats, speechLine, sparLockDisplay, deerCostText, sizeInSentence, resolveSpeaker, sceneHead, headForBeats, appendSpeakerHead, encounterPanels, territoryLine };
+  /** Known places say Water or No water. A neighbour you have not visited is a scent. Anywhere else is too far. */
+  function waterWords(state, id, api, t) {
+    const wet = !!(api && api.hasWater && api.hasWater(id, state && state.season));
+    const visited = !!(((state && state.map && state.map.visited) || []).includes(id) || (state && state.region === id));
+    if (visited) return { label: t(wet ? 'game.water.yes' : 'game.water.no'), note: '' };
+    const near = ((api && api.neighbours && api.neighbours(state.region)) || []).includes(id);
+    if (near) return { label: t(wet ? 'game.water.smell.yes' : 'game.water.smell.no'), note: t('game.water.wind') };
+    return { label: t('game.water.far'), note: '' };
+  }
+  return { create, waterWords, presentationPrideName, factionStandingText, killShareText, signedNumber, resultCardBeats, speechLine, sparLockDisplay, deerCostText, sizeInSentence, resolveSpeaker, sceneHead, headForBeats, appendSpeakerHead, encounterPanels, territoryLine };
 });

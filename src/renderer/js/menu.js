@@ -50,6 +50,7 @@
     document.documentElement.style.setProperty('--s', unit + 'px');
     document.documentElement.dataset.choiceStack = (innerHeight <= 760 && u >= 1.5) ? '1' : '2';
     fitActive();
+    placeHudClear();
     placeToasts();
     const land = document.getElementById('home-landscape');
     if (land) {
@@ -82,9 +83,97 @@
     sc.dataset.chromeOverflow = (right + margin > box.width + 1 || bottom + margin > box.height + 1) ? '1' : '0';
   }
   if (document.fonts) document.fonts.ready.then(() => fitActive());
-  addEventListener('resize', scale);
+  let relayoutFrame = 0;
+  let relayoutSerial = 0;
+  function scheduleRelayout() {
+    if (relayoutFrame) cancelAnimationFrame(relayoutFrame);
+    relayoutFrame = requestAnimationFrame(() => {
+      relayoutFrame = requestAnimationFrame(() => {
+        relayoutFrame = 0;
+        scale();
+        if (typeof window !== 'undefined' && window.__relayoutGame) window.__relayoutGame();
+        revealCreatorActions();
+        relayoutSerial += 1;
+        document.documentElement.dataset.relayout = String(relayoutSerial);
+      });
+    });
+  }
+  // One handler for resize, maximize, and full screen. It reflows the HUD, the tutorial card, and the creator row.
+  function revealCreatorActions() {
+    const screen = document.querySelector('.screen[data-screen="creator"].active');
+    if (!screen) return;
+    const panel = document.getElementById('creator-panel');
+    screen.scrollTop = 0;
+    const side = screen.querySelector('.creator-side');
+    if (side) side.scrollTop = 0;
+    if (panel) panel.scrollTop = 0;
+  }
+  addEventListener('resize', scheduleRelayout);
+  if (api.onWindowChrome) api.onWindowChrome(() => scheduleRelayout());
 
   // ---------- toast ----------
+  /** Drop the goal, the nav, and the action sheet below a HUD that has wrapped. */
+  function placeHudClear() {
+    const shell = document.querySelector('.screen[data-screen="game"] .shell-top');
+    if (!shell) return;
+    const main = document.getElementById('game-main') || shell.parentElement || document.body;
+    const origin = main.getBoundingClientRect();
+    const shellBox = shell.getBoundingClientRect();
+    const clear = Math.max(0, Math.ceil(shellBox.bottom - origin.top + 8));
+    document.documentElement.style.setProperty('--hud-clear', clear + 'px');
+    const goal = document.getElementById('goal-strip');
+    const rail = document.getElementById('home-nav');
+    const dock = document.querySelector('.home-dock');
+    const primary = document.getElementById('day-primary');
+    if (dock) {
+      dock.style.removeProperty('top');
+      dock.style.removeProperty('bottom');
+      dock.style.removeProperty('max-height');
+      dock.style.removeProperty('overflow');
+    }
+    if (goal) {
+      goal.style.removeProperty('left');
+      goal.style.removeProperty('right');
+      goal.style.removeProperty('width');
+      goal.style.removeProperty('transform');
+      goal.style.removeProperty('max-width');
+    }
+    if (goal && rail && getComputedStyle(goal).display !== 'none') {
+      const g = goal.getBoundingClientRect();
+      const row = rail.getBoundingClientRect();
+      const hits = g.left < row.right - 1 && g.right > row.left + 1 && g.top < row.bottom - 1 && g.bottom > row.top + 1;
+      if (hits) {
+        const left = Math.ceil(row.right - origin.left + 8);
+        const actionBox = primary && !primary.hidden && getComputedStyle(primary).display !== 'none' ? primary.getBoundingClientRect() : null;
+        const rightLimit = actionBox && actionBox.width > 4 ? actionBox.left - 8 : origin.right - 24;
+        goal.style.setProperty('left', left + 'px', 'important');
+        goal.style.setProperty('right', 'auto', 'important');
+        goal.style.setProperty('width', 'auto', 'important');
+        goal.style.setProperty('transform', 'none', 'important');
+        goal.style.setProperty('max-width', Math.max(160, Math.floor(rightLimit - origin.left - left)) + 'px', 'important');
+      }
+    }
+    const goalBottom = goal && getComputedStyle(goal).display !== 'none' ? goal.getBoundingClientRect().bottom : shellBox.bottom;
+    const actionsClear = Math.max(clear, Math.ceil(goalBottom - origin.top + 8));
+    document.documentElement.style.setProperty('--actions-clear', actionsClear + 'px');
+    if (dock && !dock.hidden && getComputedStyle(dock).display !== 'none') {
+      const box = dock.getBoundingClientRect();
+      const floor = Math.max(shellBox.bottom, goalBottom);
+      if (box.top < floor - 1 || box.bottom > window.innerHeight - 8) {
+        const top = Math.ceil(floor - origin.top + 8);
+        dock.style.setProperty('top', top + 'px', 'important');
+        dock.style.setProperty('bottom', 'auto', 'important');
+        dock.style.setProperty('max-height', Math.max(80, window.innerHeight - floor - 24) + 'px', 'important');
+        dock.style.setProperty('overflow', 'auto', 'important');
+      }
+    }
+    if (!shell.dataset.hudWatch && typeof ResizeObserver !== 'undefined') {
+      shell.dataset.hudWatch = '1';
+      const watch = new ResizeObserver(() => placeHudClear());
+      watch.observe(shell);
+    }
+  }
+  window.__placeHudClear = placeHudClear;
   function placeToasts() {
     const box = $('#toasts');
     if (!box) return;
@@ -101,7 +190,8 @@
     const add = (el) => { const r = rectOf(el); if (r) blockers.push(r); };
     add(document.querySelector('.shell-top'));
     add(document.querySelector('#game-hud'));
-    document.querySelectorAll('.home-panel-title, #home-panel h2, #game-event .event-title, #day-primary, .lore-book, .lore-tabs, .lore-tabs button, .lore-read, .lore-list').forEach(add);
+    add(document.getElementById('goal-strip'));
+    document.querySelectorAll('.home-panel-title, #home-panel h2, #game-event .event-title, #day-primary, .lore-book, .lore-tabs, .lore-tabs button, .lore-read, .lore-list, .goal-line, .region-node').forEach(add);
     box.style.setProperty('bottom', 'auto', 'important');
     box.style.setProperty('z-index', '30', 'important');
     box.style.setProperty('left', '50%', 'important');
@@ -140,11 +230,18 @@
         return;
       }
     }
-    if (!blockers.some((b) => hits(placed, b))) return;
-    box.style.setProperty('left', 'auto', 'important');
-    box.style.setProperty('right', '16px', 'important');
+    const still = box.querySelector('.toast');
+    if (still && !blockers.some((b) => hits(still.getBoundingClientRect(), b))) return;
+    box.style.setProperty('top', 'auto', 'important');
+    box.style.setProperty('bottom', '16px', 'important');
+    box.style.setProperty('left', '16px', 'important');
+    box.style.setProperty('right', 'auto', 'important');
     box.style.setProperty('transform', 'none', 'important');
-    setTop(shell ? shell.bottom + 8 : 8);
+    const parked = box.querySelector('.toast');
+    if (parked && blockers.some((b) => hits(parked.getBoundingClientRect(), b))) {
+      box.style.setProperty('left', 'auto', 'important');
+      box.style.setProperty('right', '16px', 'important');
+    }
   }
   function clearToasts() {
     const box = $('#toasts');
@@ -195,11 +292,23 @@
     if (!scope) return [];
     return $$('button, [data-scroll="prose"]', scope).filter((b) => !b.disabled && b.offsetParent !== null && !b.closest('.tabs'));
   }
+  document.documentElement.dataset.modality = 'mouse';
+  addEventListener('pointerdown', () => { document.documentElement.dataset.modality = 'mouse'; }, true);
+  addEventListener('pointerup', (ev) => {
+    if (document.documentElement.dataset.modality === 'keys') return;
+    const b = ev.target && ev.target.closest && ev.target.closest('button');
+    if (b && document.activeElement === b) b.blur();
+  }, true);
+  addEventListener('keydown', (ev) => {
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    document.documentElement.dataset.modality = 'keys';
+  }, true);
   function focus(el) {
     $$('.focused').forEach((b) => b.classList.remove('focused'));
     if (!el) return;
     el.classList.add('focused');
-    el.focus({ preventScroll: true });
+    // Mouse play keeps the logical cursor, but the ring waits for the keyboard or a real hover.
+    if (document.documentElement.dataset.modality === 'keys') el.focus({ preventScroll: true });
     revealFocused(el);
   }
   // Keyboard focus uses preventScroll. A choice below the fold still has to move into the scrollport.
@@ -228,18 +337,25 @@
   const current = () => $('.focused') || null;
   function scrollProse(a) {
     const el = current();
-    if (!el || el.dataset.scroll !== 'prose') return false;
-    const max = Math.max(0, el.scrollHeight - el.clientHeight);
-    const before = el.scrollTop;
-    if (a === 'up') el.scrollTop = Math.max(0, before - 48);
-    else if (a === 'down') el.scrollTop = Math.min(max, before + 48);
-    else if (a === 'pageup') el.scrollTop = Math.max(0, before - el.clientHeight);
-    else if (a === 'pagedown') el.scrollTop = Math.min(max, before + el.clientHeight);
-    else if (a === 'home') el.scrollTop = 0;
-    else if (a === 'end') el.scrollTop = max;
+    if (!el) return false;
+    let port = null;
+    if (el.dataset && el.dataset.scroll === 'prose') port = el;
+    else if (a === 'pageup' || a === 'pagedown' || a === 'home' || a === 'end') {
+      port = el.closest ? el.closest('.card-shell-body') : null;
+    }
+    if (!port) return false;
+    const max = Math.max(0, port.scrollHeight - port.clientHeight);
+    if (max <= 0) return false;
+    const before = port.scrollTop;
+    if (a === 'up') port.scrollTop = Math.max(0, before - 48);
+    else if (a === 'down') port.scrollTop = Math.min(max, before + 48);
+    else if (a === 'pageup') port.scrollTop = Math.max(0, before - port.clientHeight);
+    else if (a === 'pagedown') port.scrollTop = Math.min(max, before + port.clientHeight);
+    else if (a === 'home') port.scrollTop = 0;
+    else if (a === 'end') port.scrollTop = max;
     else return false;
-    if ((a === 'up' || a === 'down') && el.scrollTop === before) return false;
-    return true;
+    if ((a === 'up' || a === 'down') && port.scrollTop === before) return false;
+    return port.scrollTop !== before || a === 'home' || a === 'end';
   }
   function move(delta) {
     const f = focusables(); if (!f.length) return;
@@ -523,7 +639,7 @@
     const ctl = el('div', 'crow-ctl');
     const l = el('button', 'arrow', '◀'); l.dataset.arrow = '-1';
     const r = el('button', 'arrow', '▶'); r.dataset.arrow = '1';
-    const track = el('div', 'track'); track.dataset.trait = trait; track.append(el('div', 'fill'), el('div', 'knob'));
+    const track = el('div', 'track'); track.dataset.trait = trait; track.tabIndex = 0; track.setAttribute('role', 'slider'); track.append(el('div', 'fill'), el('div', 'knob'));
     ctl.append(l, el('span', 'end low', t(`creator.trait.${trait}.low`)), track, el('span', 'end high', t(`creator.trait.${trait}.high`)), r);
     row.append(head, ctl);
     return row;
@@ -1340,6 +1456,7 @@
     if (state === 'settings') return leaveSettings();
     if (state === 'root') return quit();
     if (state === 'creator') return creatorDispatch('back');
+    if (state === 'game' && game && game.back && game.back()) return;
     if (state === 'game' || state === 'summary') return leaveGame();
     if (state === 'loadRunExpanded') { const id = expandedRunId; expandedRunId = null; show('load', `.run[data-run-id="${id}"]`); return; }
     clearInterval(creditsTimer);

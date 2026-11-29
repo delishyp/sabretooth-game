@@ -448,7 +448,8 @@ function probe() {
           }
           if (shot.startsWith('dialogue-')) {
             const ev = box('#game-event');
-            if (!ev || ev.y < H * 0.35) out.push('dialogue panel');
+            const shell = box('.shell-top');
+            if (!ev || (shell && ev.y + 1 < shell.bottom) || ev.bottom > H + 2) out.push('dialogue panel');
           }
           if (shot.startsWith('lore-')) {
             const dock = box('.home-dock');

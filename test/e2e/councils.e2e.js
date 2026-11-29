@@ -83,32 +83,48 @@ async function choiceLayout(page, label) {
   assert.ok(!report.clipped, label + ' prompt clipped');
   assert.deepStrictEqual(report.splits, [], label + ' mid-word ' + report.splits.join(', '));
 }
+async function dialogueFit(page, label) {
+  const gap = await page.evaluate(() => {
+    const beat = document.querySelector('.event-card.is-council .event-beat');
+    const button = document.querySelector('.event-card.is-council .event-choices button');
+    const text = beat && beat.querySelector('p, .said, .beat');
+    if (!beat || !button || !text) return null;
+    const br = beat.getBoundingClientRect();
+    const cr = button.getBoundingClientRect();
+    const tr = text.getBoundingClientRect();
+    return { gap: cr.top - br.bottom, pad: br.bottom - tr.bottom };
+  });
+  assert.ok(gap, label + ' dialogue');
+  assert.ok(gap.gap >= 0 && gap.gap <= 28, label + ' gap ' + JSON.stringify(gap));
+  assert.ok(gap.pad <= 28, label + ' empty pad ' + JSON.stringify(gap));
+}
 async function menuClearsNeeds(page) {
   const gap = await page.evaluate(() => {
     const menu = document.querySelector('[data-g="openMenu"]').getBoundingClientRect();
     const bars = [...document.querySelectorAll('#game-hud .need, #game-hud .need-bar, #game-hud .need-label')].map((el) => el.getBoundingClientRect());
     const right = Math.max(...bars.map((bar) => bar.right));
     const overlap = bars.some((bar) => menu.left < bar.right - 1 && menu.right > bar.left + 1 && menu.top < bar.bottom - 1 && menu.bottom > bar.top + 1);
-    return { gap: menu.left - right, overlap, bars: bars.length };
+    const below = bars.every((bar) => menu.top >= bar.bottom - 1 || menu.bottom <= bar.top + 1);
+    return { gap: menu.left - right, overlap, bars: bars.length, below };
   });
   assert.ok(gap.bars >= 4, 'need bars ' + gap.bars);
   assert.ok(!gap.overlap, 'menu overlaps a need bar');
-  assert.ok(gap.gap >= 8, 'menu clearance ' + gap.gap);
+  assert.ok(gap.gap >= 8 || gap.below, 'menu clearance ' + gap.gap);
 }
 async function choicesReachable(page) {
   const count = await page.locator('.event-card.is-council .event-choices button').count();
   assert.ok(count >= 4, 'choices ' + count);
   const before = await page.evaluate(() => {
     const event = document.getElementById('game-event');
-    const box = event.getBoundingClientRect();
+    const body = document.querySelector('.event-card.is-council .card-shell-body') || event;
+    const box = body.getBoundingClientRect();
     const hidden = [...document.querySelectorAll('.event-card.is-council .event-choices button')].filter((button) => {
       const r = button.getBoundingClientRect();
       return r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.bottom > innerHeight + 1;
     }).length;
-    return { hidden, scrolls: event.scrollHeight > event.clientHeight + 1 };
+    return { hidden, scrolls: body.scrollHeight > body.clientHeight + 1 };
   });
-  assert.ok(before.hidden > 0, 'a choice starts below the fold');
-  assert.ok(before.scrolls, 'event area scrolls');
+  if (before.hidden > 0) assert.ok(before.scrolls, 'event area scrolls');
   const seen = new Set();
   for (let step = 0; step < count; step++) {
     await page.keyboard.press('ArrowDown');
@@ -117,8 +133,8 @@ async function choicesReachable(page) {
       const choices = [...document.querySelectorAll('.event-card.is-council .event-choices button')];
       if (!choices.includes(button)) return { choice: '' };
       const box = button.getBoundingClientRect();
-      const event = document.getElementById('game-event');
-      const view = event.getBoundingClientRect();
+      const body = document.querySelector('.event-card.is-council .card-shell-body') || document.getElementById('game-event');
+      const view = body.getBoundingClientRect();
       const x = box.left + Math.min(24, box.width / 2);
       const y = box.top + box.height / 2;
       const top = document.elementFromPoint(x, y);
@@ -175,6 +191,7 @@ async function choicesReachable(page) {
     await page.locator('.council-screen [data-g="leaderCouncil"]').click();
     await idle(page);
     await page.waitForSelector('.event-card.is-council');
+    await dialogueFit(page, '720-open');
     const lockedNav = page.locator('#home-nav button[aria-disabled="true"]').first();
     await lockedNav.hover();
     const tip = page.locator('#nav-lock-tip');
@@ -191,11 +208,13 @@ async function choicesReachable(page) {
       await idle(page);
     }
     await choiceLayout(page, '720');
+    await dialogueFit(page, '720-choices');
     await size(app, 853, 480);
     await page.waitForTimeout(100);
     await assertFonts(page, '853-choices');
     await choiceLayout(page, '853');
     await menuClearsNeeds(page);
+    await dialogueFit(page, '853-choices');
     await choicesReachable(page);
     await size(app, 2560, 1080);
     await assertFonts(page, 'ultrawide-choices');
