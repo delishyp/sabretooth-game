@@ -396,11 +396,11 @@ async function runSession(session) {
       await open('menu');
       await open('sheet');
       snap = await read();
-      check(tag + ' sheet after menu', snap.top === 'sheet' && snap.open.menu, JSON.stringify(snap.order));
+      check(tag + ' sheet after menu', snap.top === 'sheet' && !snap.open.menu && snap.order.indexOf('menu') < 0, JSON.stringify(snap.order));
       await page.keyboard.press('Escape');
       await page.waitForTimeout(50);
       snap = await read();
-      check(tag + ' escape pops sheet leaves menu', snap.open.menu && !snap.open.sheet && snap.state === 'game', JSON.stringify(snap.open));
+      check(tag + ' escape pops sheet leaves menu', !snap.open.menu && !snap.open.sheet && snap.state === 'game', JSON.stringify(snap.open));
 
       await reset();
       await open('card');
@@ -572,17 +572,57 @@ async function runSession(session) {
       snap = await read();
       check(tag + ' viewer directory outside', !snap.open.viewer && snap.directory && snap.state === 'game', snap.state + ' ' + snap.top);
 
-      await reset();
-      await showCats();
-      await page.locator('[data-g="openMenu"]').click();
-      await openExpand('#home-panel [data-g="expandCat"]');
-      await viewerArt(tag + ' viewer menu');
-      snap = await topRules(tag + ' viewer menu', 'viewer');
-      await page.mouse.move(2, 2);
-      await page.keyboard.press('Escape');
-      await page.waitForTimeout(40);
-      snap = await read();
-      check(tag + ' viewer menu escape', !snap.open.viewer && snap.open.menu && /expandCat|Entire/.test(snap.focus), snap.focus + ' ' + JSON.stringify(snap.open));
+      for (const how of ['escape', 'back', 'outside', 'close']) {
+        await reset();
+        await showCats();
+        await page.locator('[data-g="openMenu"]').click();
+        await openExpand('#home-panel [data-g="expandCat"]');
+        await viewerArt(tag + ' outside-menu viewer ' + how);
+        snap = await read();
+        check(tag + ' outside-menu viewer ' + how + ' menu closed', !snap.open.menu && snap.order.indexOf('menu') < 0, JSON.stringify(snap.order));
+        check(tag + ' outside-menu viewer ' + how + ' only viewer', snap.top === 'viewer' && snap.order.filter((id) => id !== 'directory').join(',') === 'viewer', JSON.stringify(snap.order));
+        await page.mouse.move(2, 2);
+        if (how === 'escape') await page.keyboard.press('Escape');
+        else if (how === 'back') await page.mouse.click(18, 18, { button: 'right' });
+        else if (how === 'outside') await page.mouse.click(12, 12);
+        else await page.locator('#cat-viewer-close').click();
+        await page.waitForTimeout(40);
+        snap = await read();
+        const landed = await page.evaluate(() => {
+          const el = document.querySelector('.focused') || document.activeElement;
+          const active = document.activeElement;
+          return {
+            g: el ? (el.dataset.g || el.id || '') : '',
+            inPanel: !!(el && el.closest && el.closest('#home-panel')),
+            active: active ? (active.dataset.g || active.id || '') : '',
+            activeInPanel: !!(active && active.closest && active.closest('#home-panel'))
+          };
+        });
+        check(tag + ' outside-menu viewer ' + how + ' empty', snap.order.filter((id) => id !== 'directory').length === 0 && !snap.open.menu && !snap.open.viewer && snap.state === 'game', JSON.stringify(snap.order) + ' ' + snap.state);
+        check(tag + ' outside-menu viewer ' + how + ' focus', landed.g === 'expandCat' && landed.inPanel && landed.active === 'expandCat' && landed.activeInPanel, JSON.stringify(landed));
+      }
+
+      for (const how of ['escape', 'back', 'outside']) {
+        await reset();
+        await page.locator('[data-g="openMenu"]').click();
+        await page.evaluate(() => document.querySelector('[data-g="openActions"]').click());
+        await page.waitForTimeout(40);
+        snap = await read();
+        check(tag + ' outside-menu sheet ' + how + ' menu closed', !snap.open.menu && snap.order.indexOf('menu') < 0 && snap.open.sheet && snap.top === 'sheet', JSON.stringify(snap.order));
+        check(tag + ' outside-menu sheet ' + how + ' only sheet', snap.order.length === 1 && snap.order[0] === 'sheet', JSON.stringify(snap.order));
+        await page.mouse.move(2, 2);
+        if (how === 'escape') await page.keyboard.press('Escape');
+        else if (how === 'back') await page.mouse.click(18, 18, { button: 'right' });
+        else await page.mouse.click(12, 12);
+        await page.waitForTimeout(40);
+        snap = await read();
+        const landed = await page.evaluate(() => {
+          const el = document.activeElement;
+          return el ? (el.id || el.dataset.g || '') : '';
+        });
+        check(tag + ' outside-menu sheet ' + how + ' empty', snap.order.length === 0 && !snap.open.menu && !snap.open.sheet && snap.state === 'game', JSON.stringify(snap.order) + ' ' + snap.state);
+        check(tag + ' outside-menu sheet ' + how + ' focus', landed === 'day-primary' && snap.focus === 'day-primary', landed + ' ' + snap.focus);
+      }
 
       for (const how of ['escape', 'back', 'outside']) {
         await reset();

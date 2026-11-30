@@ -291,6 +291,17 @@
 
   function note(id, opener) {
     if (!layer(id)) return sync();
+    // A control outside the open dropdown starts a new surface. Pop the dropdown
+    // first so it cannot stay underneath, and keep the outside control as the opener.
+    if (id !== 'menu' && isOpen('menu')) {
+      const menu = document.getElementById('game-menu');
+      const inside = opener && opener.nodeType === 1 && menu && menu.contains(opener);
+      if (!inside) {
+        openers.delete('menu');
+        order = order.filter((have) => have !== 'menu');
+        hide('menu');
+      }
+    }
     const mem = remember(opener);
     if (mem) openers.set(id, mem);
     order = order.filter((have) => have !== id);
@@ -330,7 +341,10 @@
     hide(id);
     sync();
     const back = resolveOpener(mem);
-    if (back && !back.disabled) focusFn(back);
+    if (back && !back.disabled) {
+      focusFn(back);
+      if (back.focus) back.focus({ preventScroll: true });
+    }
     return true;
   }
 

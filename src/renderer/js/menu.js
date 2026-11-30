@@ -1368,7 +1368,14 @@
     window.Surfaces.setCloser('viewer', () => closeCatViewer());
     window.Surfaces.setCloser('inspect', () => closeInspect());
     window.Surfaces.setCloser('menu', () => { const menu = $('#game-menu'); if (menu) menu.hidden = true; });
-    window.Surfaces.setCloser('sheet', () => { const box = $('#game-actions'); if (box) box.hidden = true; });
+    window.Surfaces.setCloser('sheet', () => {
+      const box = $('#game-actions');
+      if (box) box.hidden = true;
+      const primary = $('#day-primary');
+      if (primary && primary.dataset.g === 'openActions') primary.hidden = false;
+      const game = document.querySelector('.screen[data-screen="game"]');
+      if (game && game.dataset.mode === 'choosing') game.dataset.mode = 'home';
+    });
     window.Surfaces.setCloser('tip', () => {
       const s = game && game.state();
       if (s && window.Tutorial) window.Tutorial.turnOff(s);
@@ -1656,7 +1663,7 @@
     else syncInert();
     if (opener && opener.isConnected && !opener.disabled) {
       focus(opener);
-      if (opener.matches && opener.matches('[data-g="openMenu"]')) opener.focus({ preventScroll: true });
+      if (opener.focus) opener.focus({ preventScroll: true });
     } else if (state === 'game' && game) game.refocus();
     return true;
   }
