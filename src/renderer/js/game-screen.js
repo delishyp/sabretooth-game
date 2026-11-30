@@ -305,9 +305,11 @@
       return res;
     }
     async function manualSave() {
-      const menu = $('#game-menu');
-      if (menu) menu.hidden = true;
-      if (window.Surfaces) window.Surfaces.sync();
+      if (!(typeof window !== 'undefined' && window.Surfaces && window.Surfaces.close && window.Surfaces.close('menu'))) {
+        const menu = $('#game-menu');
+        if (menu) menu.hidden = true;
+        if (typeof window !== 'undefined' && window.Surfaces) window.Surfaces.sync();
+      }
       const res = await ctx.api.game.save(run.runId, 'manual', s);
       ctx.toast(res && res.ok ? t('game.saved') : t('toast.saveFailed'));
     }
@@ -1773,15 +1775,21 @@
     function render() {
       if (!s) return;
       if (sceneOpen() && lastScenePhase !== s.phase) {
-        const sheet = $('#game-actions');
-        if (sheet) sheet.hidden = true;
+        if (!(typeof window !== 'undefined' && window.Surfaces && window.Surfaces.close && window.Surfaces.close('sheet', { focus: false, sync: false }))) {
+          const sheet = $('#game-actions');
+          if (sheet) sheet.hidden = true;
+        }
       }
       lastScenePhase = s.phase;
       if (s.phase === 'day' && sheetDay !== s.day) {
         sheetDay = s.day;
-        const box = $('#game-actions');
         const av0 = E.available(s);
-        if (box && !(av0 && (av0.forced || av0.talkOnly))) box.hidden = true;
+        if (!(av0 && (av0.forced || av0.talkOnly))) {
+          if (!(typeof window !== 'undefined' && window.Surfaces && window.Surfaces.close && window.Surfaces.close('sheet', { focus: false, sync: false }))) {
+            const box = $('#game-actions');
+            if (box) box.hidden = true;
+          }
+        }
         uiStep = 'main';
         uiMore = false;
       }
@@ -1794,8 +1802,10 @@
       if (land0 && !(s && s.phase === 'encounter')) land0.src = homeLandscapeFile();
       renderChrome(); renderNav(); renderHud(); renderTutorial(); renderPanel(); renderRegion(); renderActions(); renderReport(); renderEvent(); renderPerkModal();
       if (document.getElementById('perk-modal')) {
-        const sheet = $('#game-actions');
-        if (sheet) sheet.hidden = true;
+        if (!(typeof window !== 'undefined' && window.Surfaces && window.Surfaces.close && window.Surfaces.close('sheet', { focus: false, sync: false }))) {
+          const sheet = $('#game-actions');
+          if (sheet) sheet.hidden = true;
+        }
       }
       measureShellTop();
       shellCards();
@@ -2140,8 +2150,10 @@
         return;
       }
       if (d.g === 'settings') {
-        const menu = $('#game-menu');
-        if (menu) menu.hidden = true;
+        if (!(typeof window !== 'undefined' && window.Surfaces && window.Surfaces.close && window.Surfaces.close('menu'))) {
+          const menu = $('#game-menu');
+          if (menu) menu.hidden = true;
+        }
         if (ctx.openSettings) ctx.openSettings();
         return;
       }
@@ -2150,10 +2162,10 @@
         if (!menu) return;
         if (menu.hidden) {
           menu.hidden = false;
-          if (window.Surfaces) window.Surfaces.note('menu', b);
-        } else if (!(window.Surfaces && window.Surfaces.dismissTop())) {
+          if (typeof window !== 'undefined' && window.Surfaces) window.Surfaces.note('menu', b);
+        } else if (!(typeof window !== 'undefined' && window.Surfaces && window.Surfaces.close && window.Surfaces.close('menu'))) {
           menu.hidden = true;
-          if (window.Surfaces) window.Surfaces.sync();
+          if (typeof window !== 'undefined' && window.Surfaces) window.Surfaces.sync();
         }
         return;
       }

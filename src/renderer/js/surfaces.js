@@ -339,18 +339,28 @@
     if (back.focus) back.focus({ preventScroll: true });
     return back;
   }
+  // One close path. Dismissing the top surface also returns focus to its opener.
+  // A replacement (a scene taking the sheet) passes focus:false and keeps the focus it sets itself.
+  function close(id, opts) {
+    reconcile();
+    if (!order.includes(id) && !isOpen(id)) return false;
+    const wasTop = topDismissable() === id;
+    const mem = openers.get(id) || null;
+    openers.delete(id);
+    order = order.filter((have) => have !== id);
+    hide(id);
+    if (!(opts && opts.sync === false)) sync();
+    if (wasTop && !(opts && opts.focus === false)) {
+      lastMem = mem;
+      focusBack(mem);
+    }
+    return true;
+  }
   function dismissTop() {
     reconcile();
     const id = topDismissable();
     if (!id) return false;
-    const mem = openers.get(id) || null;
-    lastMem = mem;
-    openers.delete(id);
-    order = order.filter((have) => have !== id);
-    hide(id);
-    sync();
-    focusBack(mem);
-    return true;
+    return close(id);
   }
   function refocus() {
     if (lastMem) focusBack(lastMem);
@@ -385,6 +395,7 @@
   return {
     note: note,
     sync: sync,
+    close: close,
     dismissTop: dismissTop,
     refocus: refocus,
     setCloser: setCloser,

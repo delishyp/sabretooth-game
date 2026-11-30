@@ -393,10 +393,14 @@
     if (['starting', 'loading', 'game', 'summary'].includes(screen)) music.fadeOutAndStop();   // §7.5 v1.4.4: creator Start / Continue / Load (keeps playing through the creator)
     clearToasts();
     if (screen === 'game') {
-      const viewer = $('#cat-viewer');
-      if (viewer) viewer.hidden = true;
-      const inspect = $('#encounter-inspect');
-      if (inspect) inspect.hidden = true;
+      if (!(window.Surfaces && window.Surfaces.close && window.Surfaces.close('viewer', { focus: false }))) {
+        const viewer = $('#cat-viewer');
+        if (viewer) viewer.hidden = true;
+      }
+      if (!(window.Surfaces && window.Surfaces.close && window.Surfaces.close('inspect', { focus: false }))) {
+        const inspect = $('#encounter-inspect');
+        if (inspect) inspect.hidden = true;
+      }
       const stage = $('#stage');
       if (stage) stage.inert = false;
       game.render(); scale(); placeToasts(); return;
@@ -1371,10 +1375,13 @@
     window.Surfaces.setCloser('sheet', () => {
       const box = $('#game-actions');
       if (box) box.hidden = true;
+      const live = game && game.state();
+      const scene = live && ['encounter', 'conversation', 'event', 'eventResult', 'ford', 'border'].includes(live.phase);
+      if (scene || document.getElementById('perk-modal')) return;
       const primary = $('#day-primary');
       if (primary && primary.dataset.g === 'openActions') primary.hidden = false;
-      const game = document.querySelector('.screen[data-screen="game"]');
-      if (game && game.dataset.mode === 'choosing') game.dataset.mode = 'home';
+      const screen = document.querySelector('.screen[data-screen="game"]');
+      if (screen && screen.dataset.mode === 'choosing') screen.dataset.mode = 'home';
     });
     window.Surfaces.setCloser('tip', () => {
       const s = game && game.state();
@@ -1778,9 +1785,11 @@
       const menu = $('#game-menu');
       let opener = g;
       if (menu && menu.contains(g) && !menu.hidden) {
-        menu.hidden = true;
-        if (window.Surfaces) window.Surfaces.sync();
         opener = document.querySelector('[data-g="openMenu"]') || g;
+        if (!(window.Surfaces && window.Surfaces.close && window.Surfaces.close('menu'))) {
+          menu.hidden = true;
+          if (window.Surfaces) window.Surfaces.sync();
+        }
       }
       if (src) openCatViewer(src, g.dataset.name || '', opener);
       return;
@@ -2005,7 +2014,7 @@
     },
     gamePatch: (patch) => { const g = JSON.parse(JSON.stringify(game.state())); for (const [k, v] of Object.entries(patch)) g[k] = v && typeof v === 'object' && !Array.isArray(v) && g[k] && typeof g[k] === 'object' ? { ...g[k], ...v } : v; game.setState(g); game.render(); },
     show: async (s) => {
-      if (dialog) closeDialog();
+      if (dialog && !(window.Surfaces && window.Surfaces.close && window.Surfaces.close('dialog', { focus: false }))) closeDialog();
       await refreshSlots();
       if (s.startsWith('settings:')) { settingsTab = s.split(':')[1]; return show('settings'); }
       if (s === 'quitConfirm') { show('root'); return quit(); }

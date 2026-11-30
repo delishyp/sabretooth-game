@@ -269,6 +269,24 @@ async function runSession(session) {
     if (!cond) fails.push(name + (detail ? ' ' + detail : ''));
   }
 
+  async function domFocus() {
+    return page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body || el === document.documentElement) return '';
+      return el.id || (el.dataset && (el.dataset.g || el.dataset.action)) || '';
+    });
+  }
+
+  async function shutMenu(tag, name) {
+    await page.mouse.move(2, 2);
+    await page.locator('[data-g="openMenu"]').click();
+    await page.waitForTimeout(40);
+    const snap = await read();
+    const active = await domFocus();
+    check(tag + ' ' + name + ' menu button', !snap.open.menu && snap.state === 'game' && active === 'openMenu', active + ' ' + snap.focus + ' ' + JSON.stringify(snap.open));
+    return snap;
+  }
+
   function zRises(order, own) {
     const zs = order.map((id) => own[id] || 0).filter((z) => z > 0);
     for (let i = 1; i < zs.length; i++) if (zs[i] <= zs[i - 1]) return false;
@@ -376,6 +394,20 @@ async function runSession(session) {
       check(tag + ' escape pops menu only', !snap.open.menu && snap.open.day && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
 
       await reset();
+      await open('day');
+      await open('menu');
+      await open('tip');
+      await page.locator('[data-g="tutorialDismiss"]').click();
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' got it keeps menu and day', snap.open.menu && snap.open.day && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
+      await reset();
+      await open('day');
+      await open('menu');
+      snap = await shutMenu(tag, 'over day');
+      check(tag + ' menu button leaves day', snap.open.day && !snap.open.menu, JSON.stringify(snap.open));
+
+      await reset();
       await open('tip');
       await open('menu');
       snap = await read();
@@ -384,6 +416,9 @@ async function runSession(session) {
       await page.waitForTimeout(50);
       snap = await read();
       check(tag + ' escape pops menu leaves tip', !snap.open.menu && snap.open.tip && snap.state === 'game', JSON.stringify(snap.open));
+      await open('menu');
+      snap = await shutMenu(tag, 'over tip');
+      check(tag + ' menu button leaves tip', snap.open.tip && !snap.open.menu, JSON.stringify(snap.open));
 
       await reset();
       await open('sheet');
@@ -392,6 +427,9 @@ async function runSession(session) {
       await page.waitForTimeout(50);
       snap = await read();
       check(tag + ' escape menu leaves sheet', !snap.open.menu && snap.open.sheet && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
+      await open('menu');
+      snap = await shutMenu(tag, 'over sheet');
+      check(tag + ' menu button leaves sheet', snap.open.sheet && !snap.open.menu, JSON.stringify(snap.open));
       await reset();
       await open('menu');
       await open('sheet');
@@ -444,6 +482,12 @@ async function runSession(session) {
       await page.waitForTimeout(40);
       snap = await read();
       check(tag + ' tip turn off leaves day', !snap.open.tip && snap.open.day && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
+      await open('day');
+      await open('tip');
+      await page.locator('[data-g="tutorialDismiss"]').click();
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' got it leaves day', snap.open.day && snap.state === 'game' && !snap.open.menu, JSON.stringify(snap.open) + ' ' + snap.state);
 
       await reset();
       await page.locator('[data-g="nav"][data-view="lore"]').click();
@@ -464,6 +508,9 @@ async function runSession(session) {
       await page.waitForTimeout(40);
       snap = await read();
       check(tag + ' lore outside', !snap.open.menu && snap.lore && snap.state === 'game', snap.state + ' ' + JSON.stringify(snap.open));
+      await page.locator('[data-g="openMenu"]').click();
+      snap = await shutMenu(tag, 'lore');
+      check(tag + ' lore menu button keeps lore', snap.lore && !snap.open.menu, JSON.stringify(snap.open));
 
       await reset();
       await showCats();
@@ -474,6 +521,19 @@ async function runSession(session) {
       await page.waitForTimeout(40);
       snap = await read();
       check(tag + ' directory escape', !snap.open.menu && snap.directory && /openMenu/.test(snap.focus), snap.focus);
+      await page.locator('[data-g="openMenu"]').click();
+      await page.mouse.click(12, 12, { button: 'right' });
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' directory back', !snap.open.menu && snap.directory && snap.state === 'game', snap.state);
+      await page.locator('[data-g="openMenu"]').click();
+      await page.mouse.click(12, 12);
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' directory outside', !snap.open.menu && snap.directory, JSON.stringify(snap.open));
+      await page.locator('[data-g="openMenu"]').click();
+      snap = await shutMenu(tag, 'directory');
+      check(tag + ' directory menu button keeps directory', snap.directory && !snap.open.menu, '');
 
       await reset();
       snap = await read();
@@ -490,6 +550,14 @@ async function runSession(session) {
       await page.waitForTimeout(40);
       snap = await read();
       check(tag + ' drawer outside', !snap.open.menu && snap.drawer, JSON.stringify(snap.open));
+      await page.locator('[data-g="openMenu"]').click();
+      await page.mouse.click(12, 12, { button: 'right' });
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' drawer back', !snap.open.menu && snap.drawer && snap.state === 'game', snap.state);
+      await page.locator('[data-g="openMenu"]').click();
+      snap = await shutMenu(tag, 'drawer');
+      check(tag + ' drawer menu button keeps drawer', snap.drawer && !snap.open.menu, '');
 
       await reset();
       await page.evaluate(() => {
@@ -515,6 +583,14 @@ async function runSession(session) {
       await page.waitForTimeout(40);
       snap = await read();
       check(tag + ' dialogue back', !snap.open.menu && snap.open.card && snap.state === 'game', snap.state + ' ' + snap.top);
+      await page.locator('[data-g="openMenu"]').click();
+      await page.mouse.click(12, 12);
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' dialogue outside', !snap.open.menu && snap.open.card && snap.state === 'game', JSON.stringify(snap.open));
+      await page.locator('[data-g="openMenu"]').click();
+      snap = await shutMenu(tag, 'dialogue');
+      check(tag + ' dialogue menu button keeps talk', snap.open.card && !snap.open.menu, JSON.stringify(snap.open));
 
       await reset();
       await page.evaluate(() => {
@@ -540,6 +616,19 @@ async function runSession(session) {
       await page.waitForTimeout(40);
       snap = await read();
       check(tag + ' encounter escape', !snap.open.menu && snap.open.card && snap.state === 'game' && /openMenu/.test(snap.focus), snap.focus);
+      await page.locator('[data-g="openMenu"]').click();
+      await page.mouse.click(12, 12, { button: 'right' });
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' encounter back', !snap.open.menu && snap.open.card && snap.state === 'game', snap.state);
+      await page.locator('[data-g="openMenu"]').click();
+      await page.mouse.click(12, 12);
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' encounter outside', !snap.open.menu && snap.open.card, JSON.stringify(snap.open));
+      await page.locator('[data-g="openMenu"]').click();
+      snap = await shutMenu(tag, 'encounter');
+      check(tag + ' encounter menu button keeps card', snap.open.card && !snap.open.menu, JSON.stringify(snap.open));
 
       await page.locator('#home-nav [data-view="lore"]').hover();
       const hold = await page.evaluate(() => {
@@ -583,6 +672,17 @@ async function runSession(session) {
       await page.waitForTimeout(40);
       snap = await read();
       check(tag + ' viewer directory outside', !snap.open.viewer && snap.directory && snap.state === 'game', snap.state + ' ' + snap.top);
+      await openExpand('#home-panel [data-g="expandCat"]');
+      await page.mouse.click(16, 16, { button: 'right' });
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' viewer directory back', !snap.open.viewer && snap.directory && snap.state === 'game', snap.state + ' ' + snap.top);
+      await openExpand('#home-panel [data-g="expandCat"]');
+      await page.locator('#cat-viewer-close').click();
+      await page.waitForTimeout(40);
+      snap = await read();
+      const viewerFocus = await domFocus();
+      check(tag + ' viewer directory close', !snap.open.viewer && snap.directory && snap.state === 'game' && viewerFocus === 'expandCat', viewerFocus + ' ' + snap.focus);
 
       for (const how of ['escape', 'back', 'outside', 'close']) {
         await reset();
@@ -637,7 +737,7 @@ async function runSession(session) {
         check(tag + ' outside-menu sheet ' + how + ' focus', landed === 'day-primary' && snap.focus === 'day-primary', landed + ' ' + snap.focus);
       }
 
-      for (const how of ['escape', 'back', 'outside']) {
+      for (const how of ['escape', 'back', 'outside', 'close']) {
         await reset();
         await page.locator('[data-g="openMenu"]').click();
         const started = Date.now();
@@ -654,7 +754,8 @@ async function runSession(session) {
         await page.mouse.move(2, 2);
         if (how === 'escape') await page.keyboard.press('Escape');
         else if (how === 'back') await page.mouse.click(18, 18, { button: 'right' });
-        else await page.mouse.click(12, 12);
+        else if (how === 'outside') await page.mouse.click(12, 12);
+        else await page.locator('#cat-viewer-close').click();
         await page.waitForTimeout(40);
         snap = await read();
         const active = await page.evaluate(() => {
@@ -675,6 +776,11 @@ async function runSession(session) {
       await page.waitForTimeout(40);
       snap = await read();
       check(tag + ' viewer event escape', !snap.open.viewer && snap.open.card && /expandCat|Entire|home-expand/.test(snap.focus), snap.focus);
+      await openExpand('#game-event [data-g="expandCat"], #home-expand');
+      await page.locator('#cat-viewer-close').click();
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' viewer event close', !snap.open.viewer && snap.open.card && /expandCat|Entire|home-expand/.test(await domFocus() + ' ' + snap.focus), snap.focus);
 
       await reset();
       await page.evaluate(() => {
@@ -700,6 +806,11 @@ async function runSession(session) {
       await page.waitForTimeout(40);
       snap = await read();
       check(tag + ' viewer encounter escape', !snap.open.viewer && snap.open.card && snap.state === 'game' && /expandCat|Entire|home-expand/.test(snap.focus), snap.focus + ' ' + snap.state);
+      await openExpand('#home-expand');
+      await page.locator('#cat-viewer-close').click();
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' viewer encounter close', !snap.open.viewer && snap.open.card && snap.state === 'game' && /expandCat|Entire|home-expand/.test(await domFocus() + ' ' + snap.focus), snap.focus + ' ' + snap.state);
 
       await reset();
       await showCats();
@@ -838,6 +949,12 @@ async function runSession(session) {
     await page.waitForTimeout(50);
     snap = await read();
     check('escape dialog focus reset', !snap.open.dialog && snap.state === 'settings' && /resetTab|Reset/.test(snap.focus), snap.focus + ' ' + snap.state);
+    await page.locator('[data-action="resetTab"]').click();
+    await page.waitForTimeout(40);
+    await page.locator('#dialog-cancel').click();
+    await page.waitForTimeout(40);
+    snap = await read();
+    check('cancel dialog focus reset', !snap.open.dialog && snap.state === 'settings' && /resetTab|Reset/.test(await domFocus() + ' ' + snap.focus), snap.focus + ' ' + snap.state);
 
     await fit(1280, 720);
     const fixtures = await page.evaluate(async () => {
@@ -856,6 +973,20 @@ async function runSession(session) {
     await page.waitForTimeout(80);
     const afterTip = await read();
     check('fixture tip escape leaves the talk', !afterTip.open.tip && afterTip.open.card && afterTip.state === 'game', JSON.stringify(afterTip.open) + ' ' + afterTip.state);
+    const tipAgain = await page.evaluate(async () => {
+      const res = await window.__menuDebug.loadOverlapFixture('dialogue-tip');
+      const tip = document.getElementById('tutorial-card');
+      const talk = document.getElementById('game-event');
+      return {
+        ok: !!(res && res.ok && tip && !tip.hidden && talk && !talk.hidden)
+      };
+    });
+    if (tipAgain.ok) {
+      await page.locator('[data-g="tutorialDismiss"]').click();
+      await page.waitForTimeout(40);
+      const afterGot = await read();
+      check('fixture tip got it leaves the talk', afterGot.open.card && afterGot.state === 'game' && !afterGot.open.menu, JSON.stringify(afterGot.open) + ' ' + afterGot.state);
+    } else check('fixture tip got it leaves the talk', false, JSON.stringify(tipAgain));
 
     const deleted = await page.evaluate(async () => {
       const res = await window.__menuDebug.loadOverlapFixture('delete-save');
@@ -866,6 +997,17 @@ async function runSession(session) {
     await page.waitForTimeout(80);
     const afterDel = await read();
     check('fixture delete escape stays on load', !afterDel.open.dialog && afterDel.state === 'load', afterDel.state + ' ' + JSON.stringify(afterDel.open));
+    const deleteAgain = await page.evaluate(async () => {
+      const res = await window.__menuDebug.loadOverlapFixture('delete-save');
+      return { ok: !!(res && res.ok && !document.getElementById('dialog').hidden), state: window.__menuDebug.state().state };
+    });
+    if (deleteAgain.ok) {
+      await page.locator('#dialog-cancel').click();
+      await page.waitForTimeout(40);
+      const afterCancel = await read();
+      const active = await domFocus();
+      check('fixture delete cancel stays on load', !afterCancel.open.dialog && afterCancel.state === 'load' && /delete|Delete/.test(active + ' ' + afterCancel.focus), afterCancel.state + ' ' + active + ' ' + afterCancel.focus);
+    } else check('fixture delete cancel stays on load', false, JSON.stringify(deleteAgain));
 
     const councils = await page.evaluate(async () => {
       const res = await window.__menuDebug.loadOverlapFixture('councils');
@@ -884,6 +1026,13 @@ async function runSession(session) {
     await page.waitForTimeout(50);
     snap = await read();
     check('sheet over event escape', !snap.open.sheet && snap.open.card && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
+    await open('sheet');
+    if (await page.locator('#game-actions [data-g="closeSheet"]').count()) {
+      await page.locator('#game-actions [data-g="closeSheet"]').click();
+      await page.waitForTimeout(40);
+      snap = await read();
+      check('sheet over event close', !snap.open.sheet && snap.open.card && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.focus);
+    }
 
     await reset();
     await page.evaluate(() => {
@@ -897,6 +1046,11 @@ async function runSession(session) {
     await page.waitForTimeout(50);
     snap = await read();
     check('sheet over directory escape', !snap.open.sheet && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
+    await open('sheet');
+    await page.locator('#game-actions [data-g="closeSheet"]').click();
+    await page.waitForTimeout(40);
+    snap = await read();
+    check('sheet over directory close', !snap.open.sheet && snap.directory && snap.state === 'game', snap.focus + ' ' + JSON.stringify(snap.open));
 
     await reset();
     await page.evaluate(() => {
