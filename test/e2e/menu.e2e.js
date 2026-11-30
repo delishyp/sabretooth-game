@@ -535,7 +535,8 @@ async function backToRoot(page) {
         });
         const tap = (i) => page.evaluate((b) => window.__tap(b), i);
         const A = 0, B = 1, START = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
-        await tap(B); await waitState(page, 'root');                                        // placeholder → root
+        for (let i = 0; i < 6 && (await st(page)).state !== 'root'; i++) await tap(B);
+        await waitState(page, 'root');
         await tap(A); await waitState(page, 'newGameSetup');                                // no saves: default focus is New Game
         await tap(UP); await tap(A); await waitState(page, 'creator');                      // Begin
         let m = await model(page); assert.strictEqual(m.focus, 'name');

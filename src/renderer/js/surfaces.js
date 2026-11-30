@@ -83,7 +83,7 @@
       const el = $('tutorial-card');
       if (!el || el.hidden) return false;
       const event = $('game-event');
-      const talk = event && !event.hidden && event.querySelector('.conversation-card');
+      const talk = event && !event.hidden && event.querySelector('.conversation-card:not(.encounter-card)');
       document.documentElement.dataset.surfaceTip = '1';
       if (talk) document.documentElement.dataset.surfaceTipTalk = '1';
       if (shown(el)) return true;
@@ -93,9 +93,9 @@
     }
     if (id === 'sheet') {
       const el = $('game-actions');
-      if (!el || el.hidden) {
+      if (!el || el.hidden || el.dataset.sheetForced === '1') {
         document.documentElement.dataset.surfaceSheet = '';
-        return false;
+        return shown(el);
       }
       if (!(window.sabretooth && window.sabretooth.packaged)) document.documentElement.dataset.surfaceSheet = '1';
       if (shown(el)) return true;
@@ -255,7 +255,7 @@
     document.documentElement.dataset.surfaceTip = live.includes('tip') ? '1' : '';
     const talking = document.querySelector('#game-event .conversation-card, #game-event .encounter-card');
     const talkOpen = talking && document.getElementById('game-event') && !document.getElementById('game-event').hidden;
-    document.documentElement.dataset.surfaceTipTalk = (live.includes('tip') && talkOpen && document.querySelector('#game-event .conversation-card')) ? '1' : '';
+    document.documentElement.dataset.surfaceTipTalk = (live.includes('tip') && talkOpen && document.querySelector('#game-event .conversation-card:not(.encounter-card)')) ? '1' : '';
     live.forEach((id, index) => {
       const el = rootOf(id);
       if (!el || !el.style) return;

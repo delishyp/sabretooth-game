@@ -988,7 +988,10 @@
       const av = E.available(s);
       const lockedDock = $('#dock-locked');
       if (lockedDock) lockedDock.textContent = '';
-      if (av.forced || av.talkOnly) a.hidden = false;
+      if (av.forced || av.talkOnly) {
+        a.hidden = false;
+        a.dataset.sheetForced = '1';
+      } else if (a.dataset) delete a.dataset.sheetForced;
       if (av.phase) { /* event open: actions wait behind the event card */ } else if (av.talkOnly) {
         a.append(el('p', 'forced-note', t('talk.held')), talkGroup(av.talk));
       } else if (av.forced) {
