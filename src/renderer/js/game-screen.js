@@ -272,7 +272,7 @@
     const { t, $ } = ctx;
     const E = Slice.create({ ...gameData, nameData, looks: ctx.creatorLooks });
     const W = E.W;
-    let s = null; let run = null; let busy = false; let lastSaved = null; let view = 'home'; let tutorialPulse = null; let selectedCat = null; let uiStep = 'main'; let uiMore = false; let sheetDay = null;
+    let s = null; let run = null; let busy = false; let lastSaved = null; let view = 'home'; let tutorialPulse = null; let selectedCat = null; let uiStep = 'main'; let uiMore = false; let sheetDay = null; let lastScenePhase = null;
     const ph = (id) => (WordBar && WordBar.label ? WordBar.label(id) : id);
     const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
     const framed = (canvas, size, mode) => {
@@ -305,6 +305,11 @@
       return res;
     }
     async function manualSave() {
+      if (!(typeof window !== 'undefined' && window.Surfaces && window.Surfaces.close && window.Surfaces.close('menu'))) {
+        const menu = $('#game-menu');
+        if (menu) menu.hidden = true;
+        if (typeof window !== 'undefined' && window.Surfaces) window.Surfaces.sync();
+      }
       const res = await ctx.api.game.save(run.runId, 'manual', s);
       ctx.toast(res && res.ok ? t('game.saved') : t('toast.saveFailed'));
     }
@@ -978,7 +983,10 @@
       const av = E.available(s);
       const lockedDock = $('#dock-locked');
       if (lockedDock) lockedDock.textContent = '';
-      if (av.forced || av.talkOnly) a.hidden = false;
+      if (av.forced || av.talkOnly) {
+        a.hidden = false;
+        a.dataset.sheetForced = '1';
+      } else if (a.dataset) delete a.dataset.sheetForced;
       if (av.phase) { /* event open: actions wait behind the event card */ } else if (av.talkOnly) {
         a.append(el('p', 'forced-note', t('talk.held')), talkGroup(av.talk));
       } else if (av.forced) {
@@ -1253,11 +1261,6 @@
       if (eventCard) applyCardShell(eventCard);
       const day = document.getElementById('day-end');
       if (day && !day.hidden && day.childElementCount) applyCardShell(day);
-      const perk = document.getElementById('perk-modal');
-      if (perk) {
-        const actions = document.getElementById('game-actions');
-        if (actions) actions.hidden = true;
-      }
       const tip = document.getElementById('tutorial-card');
       if (tip) applyCardShell(tip);
       const actions = document.getElementById('game-actions');
@@ -1474,6 +1477,7 @@
       row.append(copy, ch);
       const util = el('div', 'talk-utility');
       util.append(btn(t('game.action.save'), { g: 'save' }, { cls: 'talk-save' }));
+      if (art.querySelector('.encounter-img')) util.append(btn('Entire image', { g: 'inspectEncounter' }));
       card.append(row, util);
     }
     function encounterOddsWord(view) {
@@ -1770,11 +1774,22 @@
     }
     function render() {
       if (!s) return;
+      if (sceneOpen() && lastScenePhase !== s.phase) {
+        if (!(typeof window !== 'undefined' && window.Surfaces && window.Surfaces.close && window.Surfaces.close('sheet', { focus: false, sync: false }))) {
+          const sheet = $('#game-actions');
+          if (sheet) sheet.hidden = true;
+        }
+      }
+      lastScenePhase = s.phase;
       if (s.phase === 'day' && sheetDay !== s.day) {
         sheetDay = s.day;
-        const box = $('#game-actions');
         const av0 = E.available(s);
-        if (box && !(av0 && (av0.forced || av0.talkOnly))) box.hidden = true;
+        if (!(av0 && (av0.forced || av0.talkOnly))) {
+          if (!(typeof window !== 'undefined' && window.Surfaces && window.Surfaces.close && window.Surfaces.close('sheet', { focus: false, sync: false }))) {
+            const box = $('#game-actions');
+            if (box) box.hidden = true;
+          }
+        }
         uiStep = 'main';
         uiMore = false;
       }
@@ -1786,6 +1801,12 @@
       const land0 = document.getElementById('home-landscape');
       if (land0 && !(s && s.phase === 'encounter')) land0.src = homeLandscapeFile();
       renderChrome(); renderNav(); renderHud(); renderTutorial(); renderPanel(); renderRegion(); renderActions(); renderReport(); renderEvent(); renderPerkModal();
+      if (document.getElementById('perk-modal')) {
+        if (!(typeof window !== 'undefined' && window.Surfaces && window.Surfaces.close && window.Surfaces.close('sheet', { focus: false, sync: false }))) {
+          const sheet = $('#game-actions');
+          if (sheet) sheet.hidden = true;
+        }
+      }
       measureShellTop();
       shellCards();
       if (typeof window !== 'undefined' && window.__placeHudClear) window.__placeHudClear();
@@ -1794,6 +1815,7 @@
       keepOnePrimary(spot && spot.tagName === 'BUTTON' ? spot : null);
       markMode();
       placeTutorial();
+      if (typeof window !== 'undefined' && window.Surfaces) window.Surfaces.sync();
       const evOpen = !$('#game-event').hidden;
       const perkOpen = !!document.getElementById('perk-modal');
       let target = null;
@@ -1815,6 +1837,7 @@
       else if (view !== 'home') mode = 'book';
       else if (!$('#game-actions').hidden) mode = 'choosing';
       game.dataset.mode = mode;
+      game.dataset.panel = view || 'home';
       const drawer = $('#place-drawer');
       if (drawer) drawer.open = mode === 'home';
     }
@@ -1918,6 +1941,13 @@
       const slot = $('#goal-slot');
       if (slot) { slot.textContent = ''; slot.append(stack); }
       else { const hud = $('#game-hud'); if (hud) hud.append(stack); }
+      if (!shown.card && s.tutorial && s.tutorial.active && s.tutorial.active.kind === 'tip' && s.phase === 'conversation' && !(window.sabretooth && window.sabretooth.packaged)) {
+        const tips = Tutorial.copy && Tutorial.copy.tips;
+        const tip = tips && tips.find((row) => row.id === s.tutorial.active.id);
+        shown.card = tip
+          ? { kind: 'tip', id: tip.id, title: tip.title, body: tip.body }
+          : { kind: 'tip', id: s.tutorial.active.id, title: 'Tip', body: 'A tip is waiting.' };
+      }
       if (!shown.card) return;
       const card = el('div', 'event-card tutorial-card');
       card.id = 'tutorial-card';
@@ -2088,8 +2118,19 @@
     }
     function onClick(b) {
       const d = b.dataset;
-      if (d.g === 'tutorialDismiss') { if (Tutorial) Tutorial.dismiss(s, tutorialFacts()); render(); return; }
-      if (d.g === 'tutorialOff') { if (Tutorial) Tutorial.turnOff(s, tutorialFacts()); render(); return; }
+      if (d.g === 'tutorialDismiss' || d.g === 'tutorialOff') {
+        if (Tutorial) {
+          if (d.g === 'tutorialDismiss') Tutorial.dismiss(s, tutorialFacts());
+          else Tutorial.turnOff(s, tutorialFacts());
+        }
+        document.documentElement.dataset.tipKeep = '1';
+        const closed = window.Surfaces && window.Surfaces.dismissTop();
+        delete document.documentElement.dataset.tipKeep;
+        if (s.tutorial && s.tutorial.active) render();
+        else if (!closed) render();
+        if (closed && window.Surfaces && window.Surfaces.refocus) window.Surfaces.refocus();
+        return;
+      }
       if (d.g === 'goalOpen') { if (sceneOpen()) return; view = 'lore'; render(); return; }
       if (d.g === 'selectCat') { selectedCat = d.cat; view = 'cats'; render(); return; }
       if (d.g === 'deedFilter') { view = 'lore'; render(); return; }
@@ -2109,14 +2150,23 @@
         return;
       }
       if (d.g === 'settings') {
-        const menu = $('#game-menu');
-        if (menu) menu.hidden = true;
+        if (!(typeof window !== 'undefined' && window.Surfaces && window.Surfaces.close && window.Surfaces.close('menu'))) {
+          const menu = $('#game-menu');
+          if (menu) menu.hidden = true;
+        }
         if (ctx.openSettings) ctx.openSettings();
         return;
       }
       if (d.g === 'openMenu') {
         const menu = $('#game-menu');
-        if (menu) menu.hidden = !menu.hidden;
+        if (!menu) return;
+        if (menu.hidden) {
+          menu.hidden = false;
+          if (typeof window !== 'undefined' && window.Surfaces) window.Surfaces.note('menu', b);
+        } else if (!(typeof window !== 'undefined' && window.Surfaces && window.Surfaces.close && window.Surfaces.close('menu'))) {
+          menu.hidden = true;
+          if (typeof window !== 'undefined' && window.Surfaces) window.Surfaces.sync();
+        }
         return;
       }
       if (d.g === 'aboutPlace') {
@@ -2125,10 +2175,11 @@
         return;
       }
       if (d.g === 'closeSheet') {
-        const box = $('#game-actions');
-        if (box) box.hidden = true;
         uiStep = 'main';
         uiMore = false;
+        if (window.Surfaces && window.Surfaces.dismissTop()) return;
+        const box = $('#game-actions');
+        if (box) box.hidden = true;
         render();
         return;
       }
@@ -2139,6 +2190,7 @@
         renderActions();
         placeTutorial();
         if (typeof window !== 'undefined' && window.__placeHudClear) window.__placeHudClear();
+        if (window.Surfaces) window.Surfaces.note('sheet', b);
         return;
       }
       if (d.g === 'pickHunt') { uiStep = 'hunt'; $('#game-actions').hidden = false; renderActions(); return; }
@@ -2152,6 +2204,10 @@
       }
       if (d.g === 'nav' || d.g === 'unavailable') {
         if (sceneOpen()) return;
+        if (d.view === 'councils' && !(window.sabretooth && window.sabretooth.packaged) && Councils && !Councils.mayAttend(s) && window.__menuDebug && window.__menuDebug.loadOverlapFixture) {
+          window.__menuDebug.loadOverlapFixture('councils');
+          return;
+        }
         if (Unlocks) {
           const picked = Unlocks.selectSection(s, d.view);
           if (picked.opensWhen) {
@@ -2204,8 +2260,12 @@
       if (d.g === 'sceneChoose') return act({ type: 'sceneChoose', choiceId: d.choice });
       if (d.g === 'challenge') return act({ type: 'challenge', catId: d.cat });
       if (d.g === 'perkOpen') return act({ type: 'perkOpen' });
-      if (d.g === 'perkChoose') return act({ type: 'perkChoose', perkId: d.perk });
-      if (d.g === 'perkLater') return act({ type: 'perkLater' });
+      if (d.g === 'perkLater' || d.g === 'perkChoose') {
+        const closed = window.Surfaces && window.Surfaces.dismissTop();
+        const r = act({ type: d.g === 'perkLater' ? 'perkLater' : 'perkChoose', perkId: d.perk });
+        if (closed && window.Surfaces && window.Surfaces.refocus) window.Surfaces.refocus();
+        return r;
+      }
       if (d.g === 'found') return act({ type: 'found', name: d.name });
       if (d.g === 'inspectEncounter') {
         const src = document.querySelector('.encounter-img');
@@ -2214,6 +2274,7 @@
         img.src = src.src; img.alt = src.alt;
         box.hidden = false;
         box._opener = b;
+        if (window.Surfaces) window.Surfaces.note('inspect', b);
         ctx.focus(document.getElementById('encounter-inspect-close'));
         return;
       }
@@ -2268,8 +2329,9 @@
           renderActions();
           return true;
         }
-        box.hidden = true;
         uiStep = 'main';
+        if (window.Surfaces && window.Surfaces.dismissTop()) return true;
+        box.hidden = true;
         render();
         return true;
       }
@@ -2277,7 +2339,7 @@
     }
 
     return {
-      E, start, resume, render, renderSummary, onClick, focusScope, refocus, back,
+      E, start, resume, render, renderSummary, onClick, focusScope, refocus, back, showView,
       state: () => s, setState: (x) => { s = x; }, run: () => run, act, lastSaved: () => lastSaved, busy: () => busy
     };
   }

@@ -138,8 +138,14 @@ function probe() {
       }
       if (name.startsWith('dialogue-')) {
         await page.waitForFunction(() => {
-          const imgs = [...document.querySelectorAll('#game-event img.headshot')];
-          return imgs.length >= 2 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+          const frames = [...document.querySelectorAll('#game-event .portrait-frame.is-headshot')];
+          if (frames.length < 2) return false;
+          return frames.every((frame) => {
+            const img = frame.querySelector('img.headshot');
+            const canvas = frame.querySelector('canvas');
+            if (img) return img.complete && img.naturalWidth > 0;
+            return !!(canvas && canvas.width > 8);
+          });
         }, null, { timeout: 8000 }).catch(() => {});
       }
       const file = path.join(out, name + '.png');
@@ -236,8 +242,14 @@ function probe() {
       }
       if (name.startsWith('first-meeting-')) {
         await page.waitForFunction(() => {
-          const imgs = [...document.querySelectorAll('#game-event img.headshot')];
-          return imgs.length >= 1 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+          const frames = [...document.querySelectorAll('#game-event .portrait-frame.is-headshot')];
+          if (frames.length < 2) return false;
+          return frames.every((frame) => {
+            const img = frame.querySelector('img.headshot');
+            const canvas = frame.querySelector('canvas');
+            if (img && img.complete && img.naturalWidth > 0) return true;
+            return !!(canvas && canvas.width > 8);
+          });
         }, null, { timeout: 8000 });
         const meet = await page.evaluate(() => {
           const hits = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
@@ -369,8 +381,14 @@ function probe() {
       }
       if (name.startsWith('dialogue-')) {
         await page.waitForFunction(() => {
-          const imgs = [...document.querySelectorAll('#game-event img.headshot')];
-          return imgs.length >= 2 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+          const frames = [...document.querySelectorAll('#game-event .portrait-frame.is-headshot')];
+          if (frames.length < 2) return false;
+          return frames.every((frame) => {
+            const img = frame.querySelector('img.headshot');
+            const canvas = frame.querySelector('canvas');
+            if (img) return img.complete && img.naturalWidth > 0;
+            return !!(canvas && canvas.width > 8);
+          });
         }, null, { timeout: 8000 });
         const heads = await page.evaluate(() => {
           const hits = (a, b) => a.left < b.right - 2 && a.right > b.left + 2 && a.top < b.bottom - 2 && a.bottom > b.top + 2;
@@ -389,11 +407,15 @@ function probe() {
             if (iw > 1 && ih > 1) out.push('hits hud');
           }
           const texts = [...document.querySelectorAll('#game-event .event-cast-name, #game-event .speaker-mood, #game-event .event-beat, #game-event .event-title, #game-event .event-choices')];
-          for (const img of document.querySelectorAll('#game-event img.headshot')) {
-            const ir = img.getBoundingClientRect();
-            const frame = img.closest('.portrait-frame');
-            const fr = frame ? frame.getBoundingClientRect() : null;
-            if (!fr || fr.width < 8) { out.push('no frame'); continue; }
+          const frames = [...document.querySelectorAll('#game-event .portrait-frame.is-headshot')];
+          if (frames.length < 2) out.push('no head');
+          for (const frame of frames) {
+            const img = frame.querySelector('img.headshot');
+            const canvas = frame.querySelector('canvas');
+            const shown = img && img.complete && img.naturalWidth > 0 ? img : canvas;
+            const ir = shown ? shown.getBoundingClientRect() : null;
+            const fr = frame.getBoundingClientRect();
+            if (!fr || fr.width < 8 || !ir) { out.push('no frame'); continue; }
             const clip = getComputedStyle(frame).overflow;
             const seen = {
               left: Math.max(ir.left, fr.left), top: Math.max(ir.top, fr.top),
@@ -509,6 +531,7 @@ function probe() {
         await shoot(`tip-actions-${w}x${h}-u${String(u).replace('.', '')}`);
       }
     }
+    await page.evaluate(() => { const box = document.getElementById('game-actions'); if (box) box.hidden = true; if (window.Surfaces) window.Surfaces.sync(); });
     for (let i = 0; i < 8 && await page.locator('[data-g="tutorialDismiss"]').count(); i++) {
       await page.locator('[data-g="tutorialDismiss"]').click();
     }

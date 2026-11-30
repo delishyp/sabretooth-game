@@ -4,6 +4,7 @@ __pycache__/
 dist/
 out/
 logs/
+qa/overlap-e2e/
 *.log
 release/
 *.env

@@ -52,6 +52,7 @@
     fitActive();
     placeHudClear();
     placeToasts();
+    if (window.Surfaces) window.Surfaces.sync();
     const land = document.getElementById('home-landscape');
     if (land) {
       const next = innerHeight > 1440
@@ -277,7 +278,8 @@
     box.hidden = true;
     const opener = box._opener;
     box._opener = null;
-    syncInert();
+    if (window.Surfaces) window.Surfaces.sync();
+    else syncInert();
     if (opener && opener.isConnected && !opener.disabled) focus(opener);
     else if (state === 'game' && game) game.refocus();
     return true;
@@ -290,10 +292,15 @@
     if (viewerOpen()) return viewerButtons();
     const scope = dialog ? $('#dialog') : (state === 'game' && game && game.focusScope()) || $('.screen.active');
     if (!scope) return [];
-    return $$('button, [data-scroll="prose"]', scope).filter((b) => !b.disabled && b.offsetParent !== null && !b.closest('.tabs'));
+    return $$('button, [data-scroll="prose"]', scope).filter((b) => !b.disabled && b.offsetParent !== null && !b.closest('.tabs') && !b.closest('[inert]'));
   }
   document.documentElement.dataset.modality = 'mouse';
+  let pointerControl = null;
   addEventListener('pointerdown', () => { document.documentElement.dataset.modality = 'mouse'; }, true);
+  addEventListener('click', (ev) => {
+    const b = ev.target && ev.target.closest && ev.target.closest('button');
+    if (b) pointerControl = b;
+  }, true);
   addEventListener('pointerup', (ev) => {
     if (document.documentElement.dataset.modality === 'keys') return;
     const b = ev.target && ev.target.closest && ev.target.closest('button');
@@ -359,7 +366,11 @@
   }
   function move(delta) {
     const f = focusables(); if (!f.length) return;
-    const j = Nav.step(f.length, f.indexOf(current()), delta);
+    let i = f.indexOf(current());
+    // The ring stays on the control that opened a dialog until the player moves.
+    if (i < 0 && dialog) i = Math.max(0, f.indexOf($('#dialog-cancel')));
+    const j = Nav.step(f.length, i, delta);
+    if (j < 0) return;
     focus(f[j]);
   }
   document.addEventListener('mouseover', (ev) => {
@@ -381,7 +392,20 @@
     if (screen === 'root') { renderRoot(); music.play(); }
     if (['starting', 'loading', 'game', 'summary'].includes(screen)) music.fadeOutAndStop();   // §7.5 v1.4.4: creator Start / Continue / Load (keeps playing through the creator)
     clearToasts();
-    if (screen === 'game') { game.render(); scale(); placeToasts(); return; }
+    if (screen === 'game') {
+      if (!(window.Surfaces && window.Surfaces.close && window.Surfaces.close('viewer', { focus: false }))) {
+        const viewer = $('#cat-viewer');
+        if (viewer) viewer.hidden = true;
+      }
+      if (!(window.Surfaces && window.Surfaces.close && window.Surfaces.close('inspect', { focus: false }))) {
+        const inspect = $('#encounter-inspect');
+        if (inspect) inspect.hidden = true;
+      }
+      const stage = $('#stage');
+      if (stage) stage.inert = false;
+      game.render(); scale(); placeToasts(); return;
+    }
+    if (screen === 'settings' && window.Surfaces) window.Surfaces.note('settings', pointerControl);
     if (screen === 'summary') game.renderSummary();
     if (screen === 'newGameSetup') return renderSetup();
     if (screen === 'creator') return renderCreator();
@@ -1208,7 +1232,14 @@
   }
 
   // ---------- load ----------
+  let overlapLoadExpanded = false;
   function renderLoad() {
+    const dev = !(window.sabretooth && window.sabretooth.packaged);
+    if (dev && !overlapLoadExpanded && !expandedRunId) {
+      const first = runs.find((r) => r && !r.damaged && r.saves && r.saves.length);
+      if (first) expandedRunId = first.runId;
+      overlapLoadExpanded = true;
+    }
     const box = $('#run-list'); box.innerHTML = '';
     runs.forEach((r, i) => {
       const card = runCard(r, i); box.appendChild(card);
@@ -1227,7 +1258,16 @@
           b.textContent = seasonName ? `A ${seasonName.toLowerCase()} save` : 'A saved day';
           b.addEventListener('click', () => loadSave(r.runId, sv.saveId));
         }
+        const delSave = document.createElement('button');
+        delSave.type = 'button';
+        delSave.className = 'danger';
+        delSave.dataset.action = 'delete';
+        delSave.dataset.runId = r.runId;
+        delSave.dataset.saveId = sv.saveId;
+        delSave.textContent = 'Delete save';
+        delSave.addEventListener('click', (ev) => { ev.stopPropagation(); askDeleteSave(r.runId, sv.saveId); });
         list.appendChild(b);
+        list.appendChild(delSave);
       }
       if (!r.saves.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = t('load.noSaves'); list.appendChild(p); }
       const del = document.createElement('button'); del.className = 'danger'; del.textContent = t('load.deleteRun'); del.dataset.deleteRun = r.runId;
@@ -1326,6 +1366,42 @@
     if (settingsFromGame) { settingsFromGame = false; show('game'); return; }
     show('root', $('[data-action="settings"]'));
   }
+  if (window.Surfaces) {
+    window.Surfaces.setFocus(focus);
+    window.Surfaces.setCloser('dialog', () => closeDialog());
+    window.Surfaces.setCloser('viewer', () => closeCatViewer());
+    window.Surfaces.setCloser('inspect', () => closeInspect());
+    window.Surfaces.setCloser('menu', () => { const menu = $('#game-menu'); if (menu) menu.hidden = true; });
+    window.Surfaces.setCloser('sheet', () => {
+      const box = $('#game-actions');
+      if (box) box.hidden = true;
+      const live = game && game.state();
+      const scene = live && ['encounter', 'conversation', 'event', 'eventResult', 'ford', 'border'].includes(live.phase);
+      if (scene || document.getElementById('perk-modal')) return;
+      const primary = $('#day-primary');
+      if (primary && primary.dataset.g === 'openActions') primary.hidden = false;
+      const screen = document.querySelector('.screen[data-screen="game"]');
+      if (screen && screen.dataset.mode === 'choosing') screen.dataset.mode = 'home';
+    });
+    window.Surfaces.setCloser('tip', () => {
+      const s = game && game.state();
+      const keep = document.documentElement.dataset.tipKeep === '1';
+      if (!keep && s && s.tutorial && s.tutorial.active) {
+        if (window.Tutorial) window.Tutorial.turnOff(s);
+        else s.tutorial.off = true;
+      }
+      const el = $('#tutorial-card');
+      if (el) el.remove();
+    });
+    window.Surfaces.setCloser('perk', () => {
+      const s = game && game.state();
+      if (s && s.records && s.records.playerSkills) s.records.playerSkills.modalOpen = false;
+      const el = $('#perk-modal');
+      if (el) el.remove();
+    });
+    window.Surfaces.setCloser('settings', () => { leaveSettings(); });
+    window.Surfaces.setCloser('home', () => { if (game && game.showView) game.showView('home'); });
+  }
 
   // ---------- credits ----------
   let creditsTimer = null, fastScroll = false;
@@ -1338,18 +1414,32 @@
 
   // ---------- dialogs ----------
   function confirmDialog(text, okLabel, onOk) {
-    dialog = { onOk, prev: current(), prevState: state };
+    const opener = pointerControl && pointerControl.isConnected ? pointerControl : current();
+    dialog = { onOk, prev: opener, prevState: state };
     $('#dialog-text').textContent = text; $('#dialog-ok').textContent = okLabel;
-    $('#dialog').hidden = false; focus($('#dialog-cancel'));
+    $('#dialog').hidden = false;
+    if (window.Surfaces) window.Surfaces.note('dialog', opener);
+    // Keep the ring on the control that opened the dialog. Keyboard focus may sit on Cancel.
+    $$('.focused').forEach((b) => { if (b !== opener) b.classList.remove('focused'); });
+    if (opener) opener.classList.add('focused');
+    const cancel = $('#dialog-cancel');
+    if (cancel && document.documentElement.dataset.modality === 'keys') cancel.focus({ preventScroll: true });
     if (state === 'root') state = 'quitConfirm';
   }
   function closeDialog() {
     const d = dialog; dialog = null; $('#dialog').hidden = true;
     if (state === 'quitConfirm') state = 'root';
+    if (window.Surfaces) window.Surfaces.sync();
     if (state === 'newGameSetup') applySetup(); else focus(d && d.prev);
   }
-  $('#dialog-ok').addEventListener('click', () => { const fn = dialog.onOk; closeDialog(); fn(); });
-  $('#dialog-cancel').addEventListener('click', closeDialog);
+  $('#dialog-ok').addEventListener('click', () => {
+    const fn = dialog && dialog.onOk;
+    if (!(window.Surfaces && window.Surfaces.dismissTop())) closeDialog();
+    if (fn) fn();
+  });
+  $('#dialog-cancel').addEventListener('click', () => {
+    if (!(window.Surfaces && window.Surfaces.dismissTop())) closeDialog();
+  });
 
   // ---------- slice 1 game (js/game-screen.js over js/slice.js) ----------
   /** NPC / player portrait: same compositor as the creator. spec = {genes, sex} (player) | {look, sex} (NPC: a common creator look). */
@@ -1482,6 +1572,7 @@
       }
       if (mode === 'headshot') PortraitView.blitHead(off, canvas, head);
       else { canvas.width = off.width; canvas.height = off.height; canvas.getContext('2d').drawImage(off, 0, 0); }
+      noteViewerArt(canvas);
       return { ok: true, id: shownId, runtime, stale: false };
     } catch (e) {
       if (!still()) return { ok: false, id: null, runtime: true, stale: true };
@@ -1497,38 +1588,99 @@
     catch (e) { console.warn('portrait paint failed', e); return { ok: false, id: null, runtime: true, stale: false }; }
   }
   let viewerOpener = null;
-  function openCatViewer(source, name, opener) {
-    if (!source) return false;
+  let viewerSource = null;
+  const PLATE_MIN = 1000;
+  function plateOf(source) {
+    if (!source || !source.toDataURL) return null;
+    const full = source._full;
+    if (full && full.toDataURL && full.width >= PLATE_MIN) return full;
+    if (!full && source.width >= PLATE_MIN) return source;
+    return null;
+  }
+  function paintViewerFrom(source) {
+    const box = $('#cat-viewer');
     const dest = $('#cat-viewer-canvas');
     const viewImg = $('#cat-viewer-bitmap');
-    const full = source._full && source._full.toDataURL ? source._full : null;
-    if (viewImg && (full || (source._bitmapUrl && source.dataset.portraitMode === 'full'))) {
-      viewImg.src = full ? full.toDataURL('image/png') : source._bitmapUrl;
+    if (!box || !dest) return false;
+    const plate = plateOf(source);
+    if (!plate) {
+      box.classList.add('is-loading');
+      if (viewImg) { viewImg.hidden = true; viewImg.removeAttribute('src'); }
+      dest.hidden = false;
+      dest.width = 1152;
+      dest.height = 864;
+      const g = dest.getContext('2d');
+      if (g) { g.fillStyle = '#0c0907'; g.fillRect(0, 0, dest.width, dest.height); }
+      return false;
+    }
+    box.classList.remove('is-loading');
+    dest.width = plate.width;
+    dest.height = plate.height;
+    dest.getContext('2d').drawImage(plate, 0, 0);
+    if (viewImg) {
+      viewImg.width = plate.width;
+      viewImg.height = plate.height;
+      viewImg.src = plate.toDataURL('image/png');
       viewImg.hidden = false;
       dest.hidden = true;
-    } else {
-      if (viewImg) viewImg.hidden = true;
-      dest.hidden = false;
-      const paintFrom = full || source;
-      dest.width = paintFrom.width; dest.height = paintFrom.height;
-      dest.getContext('2d').drawImage(paintFrom, 0, 0);
-    }
+    } else dest.hidden = false;
+    return true;
+  }
+  function noteViewerArt(canvas) {
+    const box = $('#cat-viewer');
+    if (!box || box.hidden || !canvas) return;
+    const fromButton = viewerOpener && viewerOpener.dataset && viewerOpener.dataset.source === canvas.id;
+    if (viewerSource && viewerSource !== canvas && !fromButton) return;
+    viewerSource = canvas;
+    paintViewerFrom(canvas);
+  }
+  function followPortrait(canvas) {
+    if (!canvas || canvas.__viewerFollow) return;
+    let plate = canvas._full;
+    delete canvas._full;
+    canvas.__viewerFollow = true;
+    Object.defineProperty(canvas, '_full', {
+      configurable: true,
+      enumerable: true,
+      get() { return plate; },
+      set(next) {
+        plate = next;
+        noteViewerArt(canvas);
+      }
+    });
+  }
+  function openCatViewer(source, name, opener) {
+    if (!source) return false;
+    followPortrait(source);
+    viewerSource = source;
+    paintViewerFrom(source);
     $('#cat-viewer-name').textContent = name || '';
     $('#cat-viewer').hidden = false;
     viewerOpener = opener || null;
-    syncInert();
+    if (window.Surfaces) window.Surfaces.note('viewer', opener || null);
+    else syncInert();
     focus($('#cat-viewer-close'));
     return true;
   }
+  window.addEventListener('resize', () => {
+    const box = $('#cat-viewer');
+    if (!box || box.hidden || !viewerSource) return;
+    paintViewerFrom(viewerSource);
+  });
   function closeCatViewer() {
     const box = $('#cat-viewer');
     if (!box || box.hidden) return false;
     box.hidden = true;
+    box.classList.remove('is-loading');
     const opener = viewerOpener;
     viewerOpener = null;
-    syncInert();
-    if (opener && opener.isConnected && !opener.disabled) focus(opener);
-    else if (state === 'game' && game) game.refocus();
+    viewerSource = null;
+    if (window.Surfaces) window.Surfaces.sync();
+    else syncInert();
+    if (opener && opener.isConnected && !opener.disabled) {
+      focus(opener);
+      if (opener.focus) opener.focus({ preventScroll: true });
+    } else if (state === 'game' && game) game.refocus();
     return true;
   }
   function cycleViewer(delta) {
@@ -1604,6 +1756,7 @@
     back: () => goBack()
   };
   async function goBack() {
+    if (window.Surfaces && window.Surfaces.dismissTop()) return;
     if (dialog) return closeDialog();
     if (state === 'settings') return leaveSettings();
     if (state === 'root') return quit();
@@ -1619,11 +1772,26 @@
   }
   document.addEventListener('click', (ev) => {
     const g = ev.target.closest('[data-g]');
-    if (g && g.dataset.g === 'closeViewer') { closeCatViewer(); return; }
-    if (g && g.dataset.g === 'closeInspect') { closeInspect(); return; }
+    if (g && g.dataset.g === 'closeViewer') {
+      if (!(window.Surfaces && window.Surfaces.dismissTop())) closeCatViewer();
+      return;
+    }
+    if (g && g.dataset.g === 'closeInspect') {
+      if (!(window.Surfaces && window.Surfaces.dismissTop())) closeInspect();
+      return;
+    }
     if (g && g.dataset.g === 'expandCat') {
       const src = document.getElementById(g.dataset.source);
-      openCatViewer(src && src._full, g.dataset.name || '', g);
+      const menu = $('#game-menu');
+      let opener = g;
+      if (menu && menu.contains(g) && !menu.hidden) {
+        opener = document.querySelector('[data-g="openMenu"]') || g;
+        if (!(window.Surfaces && window.Surfaces.close && window.Surfaces.close('menu'))) {
+          menu.hidden = true;
+          if (window.Surfaces) window.Surfaces.sync();
+        }
+      }
+      if (src) openCatViewer(src, g.dataset.name || '', opener);
       return;
     }
     if (g && game && !g.disabled) {
@@ -1650,13 +1818,12 @@
     cycleViewer(delta);
   }, true);
   Input.on((a) => {
+    if (a === 'back' && window.Surfaces && window.Surfaces.dismissTop()) return;
     if (inspectOpen()) {
-      if (a === 'back') { closeInspect(); return; }
       if (a === 'confirm' || a === 'start') { const el = current(); if (el) el.click(); return; }
       return;
     }
     if (viewerOpen()) {
-      if (a === 'back') { closeCatViewer(); return; }
       if (a === 'up' || a === 'left' || a === 'tabPrev') { cycleViewer(-1); return; }
       if (a === 'down' || a === 'right' || a === 'tabNext') { cycleViewer(1); return; }
       if (a === 'confirm' || a === 'start') { const el = current(); if (el && $('#cat-viewer').contains(el)) el.click(); return; }
@@ -1678,7 +1845,13 @@
       return move(d);
     }
     if (a === 'tabPrev' || a === 'tabNext') { if (!dialog && state === 'settings') switchTab(a === 'tabPrev' ? -1 : 1); return; }
-    if (a === 'confirm' || (a === 'start' && state === 'root')) { if (state === 'credits' && !dialog) return goBack(); if (el) el.click(); return; }
+    if (a === 'confirm' || (a === 'start' && state === 'root')) {
+      if (state === 'credits' && !dialog) return goBack();
+      let hit = el;
+      if (dialog && (!hit || !$('#dialog').contains(hit))) hit = $('#dialog-cancel');
+      if (hit) hit.click();
+      return;
+    }
     if (a === 'back') return goBack();
     if (a === 'delete' && !dialog && (state === 'load' || state === 'loadRunExpanded') && el) {
       if (el.dataset.saveId) return askDeleteSave(el.dataset.runId, el.dataset.saveId);
@@ -1698,6 +1871,8 @@
     /** Resolves when the app-start portrait preload (C3) has finished. */
     portraitsReady: () => preloadPortraits().then(() => preview.preloadMs),
     setUiScale: (v) => { settings.display.uiScale = v; scale(); },
+    pokeDialog: () => { confirmDialog('Leave this open', 'Stay', () => {}); },
+    showView: (id) => { if (game && game.showView) game.showView(id); },
     /** Slice 1: seed for the next new run (deterministic e2e), current game state, and a test-only state patch (death path). */
     setGameSeed: (n) => { seedOverride = n >>> 0; },
     paintPortrait: (spec, canvas, opts) => paintPortrait(spec, canvas, opts),
@@ -1839,7 +2014,7 @@
     },
     gamePatch: (patch) => { const g = JSON.parse(JSON.stringify(game.state())); for (const [k, v] of Object.entries(patch)) g[k] = v && typeof v === 'object' && !Array.isArray(v) && g[k] && typeof g[k] === 'object' ? { ...g[k], ...v } : v; game.setState(g); game.render(); },
     show: async (s) => {
-      if (dialog) closeDialog();
+      if (dialog && !(window.Surfaces && window.Surfaces.close && window.Surfaces.close('dialog', { focus: false }))) closeDialog();
       await refreshSlots();
       if (s.startsWith('settings:')) { settingsTab = s.split(':')[1]; return show('settings'); }
       if (s === 'quitConfirm') { show('root'); return quit(); }
@@ -1862,7 +2037,53 @@
       show(s);
     }
   };
-  if (window.sabretooth && window.sabretooth.packaged) delete window.__menuDebug.showTigerProof;
+  /**
+   * Dev-only. Loads a save from src/dev/overlap-fixtures (not shipped in a packaged build).
+   * dialogue-tip: resume into a conversation with a tutorial tip on screen.
+   * delete-save: Load screen with that save's delete confirm open.
+   * councils: resume a founded pride and open Councils.
+   * Tracker case names: nav-dialogue-with-tip, dialog-delete-save, councils-panel.
+   */
+  const overlapReady = {};
+  if (!(window.sabretooth && window.sabretooth.packaged)) {
+    for (const fixtureName of ['dialogue-tip', 'delete-save', 'councils']) {
+      fetch(new URL('../dev/overlap-fixtures/' + fixtureName + '.json', window.location.href))
+        .then((res) => res.ok ? res.json() : null)
+        .then((body) => { if (body) overlapReady[fixtureName] = body; })
+        .catch(() => {});
+    }
+  }
+  window.__menuDebug.loadOverlapFixture = async (name) => {
+    const cached = overlapReady[name];
+    if (cached && game && game.E && name !== 'delete-save') {
+      try {
+        game.setState(game.E.migrate(cached.game));
+        if (name === 'councils' && game.showView) game.showView('councils');
+        else game.render();
+      } catch (err) { /* the installed save below still loads */ }
+    }
+    const dev = window.sabretooth && window.sabretooth.dev;
+    if (!dev || !dev.installOverlapFixture) return { ok: !!cached, reason: cached ? null : 'packaged' };
+    const installed = await dev.installOverlapFixture(name);
+    if (name === 'delete-save') {
+      await refreshSlots();
+      expandedRunId = installed.runId;
+      show('load');
+      const btn = document.querySelector('[data-action="delete"][data-save-id="' + installed.saveId + '"]');
+      if (btn) pointerControl = btn;
+      askDeleteSave(installed.runId, installed.saveId);
+      return { ok: !!dialog, runId: installed.runId, saveId: installed.saveId };
+    }
+    const res = await api.menu.loadSave(installed.runId, installed.saveId);
+    if (!res || !res.ok || !game) return { ok: false, reason: 'load' };
+    await game.resume(res.run, res.game);
+    if (name === 'councils' && game.showView) game.showView('councils');
+    return { ok: true, runId: installed.runId, saveId: installed.saveId };
+  };
+  if (window.sabretooth && window.sabretooth.packaged) {
+    delete window.__menuDebug.showTigerProof;
+    delete window.__menuDebug.loadOverlapFixture;
+  }
 
   // ---------- boot ----------
   applyArt(); applyLive(); pickTagline();

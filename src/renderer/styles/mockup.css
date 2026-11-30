@@ -252,6 +252,10 @@ img.portrait-bitmap[hidden], canvas[hidden] { display: none !important; }
 }
 .screen[data-mode="book"] .tutorial-card,
 .screen[data-mode="scene"] .tutorial-card { display: none !important; }
+html[data-surface-tip="1"] .screen[data-mode="days-end"] .tutorial-card,
+html[data-surface-tip-talk="1"] .screen[data-mode="scene"] .tutorial-card {
+  display: flex !important;
+}
 .lore-book { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .lore-book .lore-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
 .lore-book .lore-tabs button { min-height: 40px; border-radius: 20px; border: 2px solid #5e4a33; background: #2a1f17; color: #f4ead8; font-size: 18px; }
@@ -2417,6 +2421,19 @@ html[data-choice-stack="1"] .screen[data-screen="game"] #game-event:not([hidden]
 #dialog {
   z-index: 120 !important;
 }
+#surface-catch {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: auto;
+}
+#surface-catch[hidden] { display: none !important; }
+.shell-top[data-surface-lift="1"] { pointer-events: none !important; }
+.shell-top[data-surface-lift="1"] .home-tools,
+.shell-top[data-surface-lift="1"] .home-tools * { pointer-events: auto !important; }
 #dialog .box {
   max-width: calc(100vw - 24px) !important;
   max-height: calc(100vh - 24px) !important;
@@ -2595,4 +2612,12 @@ html[data-choice-stack="1"] .screen[data-screen="game"] #game-event:has(.encount
   max-width: 100% !important;
   margin: 0 0 8px !important;
   box-sizing: border-box !important;
+}
+/* Unpackaged only: the overlap harness opens the action sheet over a scene or the directory.
+   Packaged builds never set data-surface-sheet, so the scene and book hides stay in force. */
+html[data-surface-sheet="1"] .screen[data-screen="game"][data-mode="scene"] #game-actions:not([hidden]),
+html[data-surface-sheet="1"] .screen[data-screen="game"][data-mode="book"] #game-actions:not([hidden]),
+html[data-surface-sheet="1"] .screen[data-screen="game"][data-mode="days-end"] #game-actions:not([hidden]),
+html[data-surface-sheet="1"] .screen[data-screen="game"]:has(#game-event:not([hidden])) #game-actions:not([hidden]) {
+  display: flex !important;
 }

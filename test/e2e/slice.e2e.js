@@ -21,6 +21,13 @@ async function launch(ud) {
 const st = (page) => page.evaluate(() => window.__menuDebug.state());
 const g = (page) => page.evaluate(() => window.__menuDebug.game());
 const waitState = (page, s, timeout = 5000) => page.waitForFunction((x) => window.__menuDebug.state().state === x, s, { timeout }).catch(() => {});
+async function backToRoot(page) {
+  for (let i = 0; i < 6 && (await page.evaluate(() => window.__menuDebug.state().state)) !== 'root'; i++) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(40);
+  }
+  await waitState(page, 'root');
+}
 const idle = (page) => page.waitForFunction(() => !window.__menuDebug.game().busy, null, { timeout: 5000 });
 const shot = async (page, name) => { if (!SHOTS) return; await page.waitForTimeout(250); await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 const press = async (page, ...keys) => { for (const k of keys) await page.keyboard.press(k); };
@@ -141,7 +148,7 @@ async function step(page, shots) {
       await page.locator('.home-tools [data-g="save"]').click(); await page.waitForTimeout(300);
       before = (await g(page)).state;
       assert.deepStrictEqual(gameJson(ud, 0, 1), before);
-      await press(page, 'Escape'); await waitState(page, 'root');
+      await backToRoot(page);
       assert.strictEqual(await page.evaluate(() => document.querySelector('button.focused').dataset.action), 'continue');
       await press(page, 'Enter'); await waitState(page, 'game');
       assert.deepStrictEqual((await g(page)).state, before);
@@ -171,7 +178,7 @@ async function step(page, shots) {
       console.log(`    seed ${SEED}: day ${s.day}, ${summary.regionsVisited.length} regions, ${summary.catsMet.length} cats met`);
     });
     await check('death path: starvation kills, death summary shows the cause; Continue reopens the summary', async () => {
-      await press(page, 'Escape'); await waitState(page, 'root');
+      await backToRoot(page);
       await page.evaluate(() => document.querySelector('[data-action="newGame"]').click()); await waitState(page, 'newGameSetup');
       await page.mouse.move(2, 2); await press(page, 'ArrowUp', 'Enter'); await waitState(page, 'creator');
       await press(page, 'ArrowUp', 'Enter', 'ArrowUp', 'Enter', 'ArrowUp', 'Enter', 'ArrowUp', 'Enter'); await waitState(page, 'game');
@@ -190,7 +197,7 @@ async function step(page, shots) {
       assert.match(await page.locator('.summary-cause').textContent(), /starvation/);
       await shot(page, '06-death-summary');
       assert.strictEqual(gameJson(ud, 1, 0).dead.cause, 'starvation');
-      await press(page, 'Escape'); await waitState(page, 'root');
+      await backToRoot(page);
       await page.evaluate(() => document.querySelector('[data-action="continue"]').click()); await waitState(page, 'summary');
       assert.strictEqual((await st(page)).state, 'summary');
       await page.locator('[data-g="summaryMenu"]').click(); await waitState(page, 'root');

@@ -262,7 +262,22 @@ const SIZES = [
   try {
     await startGame();
 
-    const openCourt = () => page.evaluate(async () => {
+    const pin = async (fn) => {
+      await page.evaluate((source) => {
+        window.__e2eDone = false;
+        window.__e2eErr = '';
+        const run = (0, eval)('(' + source + ')');
+        window.__e2eJob = Promise.resolve().then(run).then(
+          (value) => { window.__e2eVal = value; window.__e2eDone = true; },
+          (err) => { window.__e2eErr = String(err && err.stack || err); window.__e2eDone = true; }
+        );
+      }, fn.toString());
+      await page.waitForFunction(() => window.__e2eDone, null, { timeout: 15000 });
+      const box = await page.evaluate(() => ({ err: window.__e2eErr, val: window.__e2eVal }));
+      if (box.err) throw new Error(box.err);
+      return box.val;
+    };
+    const openCourt = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -277,7 +292,7 @@ const SIZES = [
       return !document.getElementById('game-event').hidden && !!document.querySelector('.conversation-card .event-choices button');
     });
     assert.strictEqual(await openCourt(), true, 'court card did not open');
-    const openFord = () => page.evaluate(async () => {
+    const openFord = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -288,7 +303,7 @@ const SIZES = [
       game.render();
       return !!document.querySelector('#game-event .card-shell button');
     });
-    const openBorder = () => page.evaluate(async () => {
+    const openBorder = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -302,7 +317,7 @@ const SIZES = [
       game.render();
       return !!document.querySelector('#game-event .card-shell button');
     });
-    const openBeats = () => page.evaluate(async () => {
+    const openBeats = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -316,7 +331,7 @@ const SIZES = [
       game.render();
       return !!document.querySelector('#game-event .card-shell button');
     });
-    const openEvent = () => page.evaluate(async () => {
+    const openEvent = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -326,7 +341,7 @@ const SIZES = [
       game.render();
       return !!document.querySelector('#game-event .event-card');
     });
-    const openCouncilCard = () => page.evaluate(async () => {
+    const openCouncilCard = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -347,7 +362,7 @@ const SIZES = [
       game.render();
       return document.querySelectorAll('#game-event .event-choices button').length;
     });
-    const openQuest = () => page.evaluate(async () => {
+    const openQuest = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -357,7 +372,7 @@ const SIZES = [
       game.render();
       return document.querySelectorAll('#game-event .trade-panel button').length;
     });
-    const openTutorial = () => page.evaluate(async () => {
+    const openTutorial = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -381,7 +396,7 @@ const SIZES = [
       await openCourt();
       await frames();
       await hitButtons('court ' + label, '#game-event .event-choices button, #game-event .trade-panel button, #game-event .portrait-expand, #game-event .card-shell-foot button', { court: true, narrow: w < 1100, again: openCourt });
-      const openTalk = () => page.evaluate(async () => {
+      const openTalk = () => pin(async () => {
         await window.__menuDebug.show('game');
         const game = window.__menuDebug.game();
         const s = game.state;
@@ -421,7 +436,7 @@ const SIZES = [
       }
     }
 
-    const openBond = () => page.evaluate(async () => {
+    const openBond = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -443,13 +458,13 @@ const SIZES = [
     });
     assert.strictEqual(await openBond(), true, 'bond card did not open');
 
-    const openMeeting = () => page.evaluate(async () => {
+    const openMeeting = () => pin(async () => {
       await window.__menuDebug.show('game');
       window.__menuDebug.forceMeeting('hc01');
       return !!document.querySelector('#game-event .card-shell button, #game-event .event-choices button');
     });
 
-    const openDayEnd = () => page.evaluate(async () => {
+    const openDayEnd = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -464,7 +479,7 @@ const SIZES = [
     });
 
     const openTravel = async () => {
-      await page.evaluate(async () => {
+      await pin(async () => {
         await window.__menuDebug.show('game');
         const game = window.__menuDebug.game();
         const s = game.state;
@@ -486,7 +501,7 @@ const SIZES = [
       return page.locator('#game-actions .sheet-travel button:not([disabled])').count();
     };
 
-    const openDeath = () => page.evaluate(async () => {
+    const openDeath = () => pin(async () => {
       const game = window.__menuDebug.game();
       const s = game.state;
       s.dead = { cause: 'starvation', day: s.day || 1 };
@@ -497,7 +512,7 @@ const SIZES = [
       return !!document.querySelector('[data-g="summaryMenu"]');
     });
 
-    const openPerk = () => page.evaluate(async () => {
+    const openPerk = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -509,7 +524,7 @@ const SIZES = [
       return !!document.querySelector('.perk-modal .perk-later');
     });
 
-    const openCouncil = () => page.evaluate(async () => {
+    const openCouncil = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -530,7 +545,7 @@ const SIZES = [
         const game = window.__menuDebug.game && window.__menuDebug.game();
         return !game || !game.busy;
       }, null, { timeout: 4000 }).catch(() => {});
-      await page.evaluate(async () => {
+      await pin(async () => {
         await window.__menuDebug.show('game');
         const game = window.__menuDebug.game();
         const s = game.state;
@@ -583,7 +598,7 @@ const SIZES = [
       await frames();
     };
     const openDialog = async () => {
-      await page.evaluate(async () => {
+      await pin(async () => {
         await window.__menuDebug.show('game');
         const button = document.querySelector('[data-g="openMenu"]');
         const menu = document.getElementById('game-menu');
@@ -598,7 +613,7 @@ const SIZES = [
       });
       await frames();
     };
-    const openHunt = () => page.evaluate(async () => {
+    const openHunt = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -608,7 +623,7 @@ const SIZES = [
       game.render();
       return document.querySelectorAll('#game-event .encounter-moves button').length;
     });
-    const openHyena = () => page.evaluate(async () => {
+    const openHyena = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
