@@ -13,3 +13,11 @@ Three saves live in `src/dev/overlap-fixtures/`. Electron Builder excludes `src/
 Regenerate with `node src/dev/overlap-fixtures.js`.
 
 On an unpackaged build the Tracker's existing steps reach the same screens without calling the hook: a conversation keeps an active tip on screen, Load shows **Delete save** on each save (the spec's delete-save confirm), and opening Councils while still a loner loads the councils fixture. A packaged build does none of that.
+
+Two more pairs are reachable only in an unpackaged build, with no separate save file:
+
+| Tracker case | How it opens |
+| --- | --- |
+| `action-sheet-over-event` | After an event card is open, unhide `#game-actions`. `html[data-surface-sheet="1"]` lets the sheet paint over the scene. Opening the event itself still closes the sheet. |
+| `action-sheet-over-directory` | Same sheet flag, over the Smilodons directory. |
+| `inspect-over-encounter` | An encounter with a picture has an **Entire image** button (`data-g="inspectEncounter"`). That control ships in every build; it is the real inspect action, not a fixture. |

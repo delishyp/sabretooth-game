@@ -272,7 +272,7 @@
     const { t, $ } = ctx;
     const E = Slice.create({ ...gameData, nameData, looks: ctx.creatorLooks });
     const W = E.W;
-    let s = null; let run = null; let busy = false; let lastSaved = null; let view = 'home'; let tutorialPulse = null; let selectedCat = null; let uiStep = 'main'; let uiMore = false; let sheetDay = null;
+    let s = null; let run = null; let busy = false; let lastSaved = null; let view = 'home'; let tutorialPulse = null; let selectedCat = null; let uiStep = 'main'; let uiMore = false; let sheetDay = null; let lastScenePhase = null;
     const ph = (id) => (WordBar && WordBar.label ? WordBar.label(id) : id);
     const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
     const framed = (canvas, size, mode) => {
@@ -1479,6 +1479,7 @@
       row.append(copy, ch);
       const util = el('div', 'talk-utility');
       util.append(btn(t('game.action.save'), { g: 'save' }, { cls: 'talk-save' }));
+      if (art.querySelector('.encounter-img')) util.append(btn('Entire image', { g: 'inspectEncounter' }));
       card.append(row, util);
     }
     function encounterOddsWord(view) {
@@ -1775,6 +1776,11 @@
     }
     function render() {
       if (!s) return;
+      if (sceneOpen() && lastScenePhase !== s.phase) {
+        const sheet = $('#game-actions');
+        if (sheet) sheet.hidden = true;
+      }
+      lastScenePhase = s.phase;
       if (s.phase === 'day' && sheetDay !== s.day) {
         sheetDay = s.day;
         const box = $('#game-actions');

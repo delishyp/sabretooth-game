@@ -91,6 +91,17 @@
       document.documentElement.dataset.surfaceTipTalk = '';
       return false;
     }
+    if (id === 'sheet') {
+      const el = $('game-actions');
+      if (!el || el.hidden) {
+        document.documentElement.dataset.surfaceSheet = '';
+        return false;
+      }
+      if (!(window.sabretooth && window.sabretooth.packaged)) document.documentElement.dataset.surfaceSheet = '1';
+      if (shown(el)) return true;
+      document.documentElement.dataset.surfaceSheet = '';
+      return false;
+    }
     if (id === 'settings') return shown(document.querySelector('.screen[data-screen="settings"].active'));
     if (id === 'viewer' || id === 'inspect' || id === 'dialog') {
       const el = rootOf(id);

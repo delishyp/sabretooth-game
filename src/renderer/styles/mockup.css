@@ -2613,3 +2613,11 @@ html[data-choice-stack="1"] .screen[data-screen="game"] #game-event:has(.encount
   margin: 0 0 8px !important;
   box-sizing: border-box !important;
 }
+/* Unpackaged only: the overlap harness opens the action sheet over a scene or the directory.
+   Packaged builds never set data-surface-sheet, so the scene and book hides stay in force. */
+html[data-surface-sheet="1"] .screen[data-screen="game"][data-mode="scene"] #game-actions:not([hidden]),
+html[data-surface-sheet="1"] .screen[data-screen="game"][data-mode="book"] #game-actions:not([hidden]),
+html[data-surface-sheet="1"] .screen[data-screen="game"][data-mode="days-end"] #game-actions:not([hidden]),
+html[data-surface-sheet="1"] .screen[data-screen="game"]:has(#game-event:not([hidden])) #game-actions:not([hidden]) {
+  display: flex !important;
+}

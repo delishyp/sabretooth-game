@@ -431,6 +431,60 @@ const SIZES = process.env.OVERLAP_FAST
     });
     check('fixture councils', councils.res && councils.res.ok && councils.open && councils.pride === 'Ashfall' && councils.state === 'game', JSON.stringify(councils));
 
+    await reset();
+    await open('card');
+    await open('sheet');
+    snap = await read();
+    check('sheet over event', snap.open.sheet && snap.open.card && snap.top === 'sheet' && snap.state === 'game', JSON.stringify(snap.order) + ' ' + snap.top);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(50);
+    snap = await read();
+    check('sheet over event escape', !snap.open.sheet && snap.open.card && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
+
+    await reset();
+    await page.evaluate(() => {
+      const b = document.querySelector('[data-g="nav"][data-view="cats"]');
+      if (b) b.click();
+    });
+    await open('sheet');
+    snap = await read();
+    check('sheet over directory', snap.open.sheet && snap.top === 'sheet' && snap.state === 'game', JSON.stringify(snap.order));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(50);
+    snap = await read();
+    check('sheet over directory escape', !snap.open.sheet && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
+
+    await reset();
+    await page.evaluate(() => {
+      const g = window.__menuDebug.game();
+      const s = g.state;
+      s.phase = 'encounter';
+      s.pending = null;
+      s.report = null;
+      if (s.conversation) s.conversation.pending = null;
+      s.encounters = s.encounters || { log: [], cooldowns: {}, pending: null };
+      s.encounters.pending = {
+        encounterId: 'encounter.giant_deer.v1', encounterInstanceId: 'overlap-enc',
+        assetId: 'giant-deer.png', displayName: 'Giant deer', nodeId: 'opening',
+        lines: [{ kind: 'narration', text: 'The deer is here.' }],
+        choices: [{ id: 'leave', label: 'Back away' }],
+        receipts: [], log: [], screenKind: 'hunt'
+      };
+      g.render();
+    });
+    const inspectBtn = page.locator('[data-g="inspectEncounter"]');
+    check('inspect button', await inspectBtn.count() > 0, 'missing Entire image');
+    if (await inspectBtn.count()) {
+      await inspectBtn.click();
+      await page.waitForTimeout(80);
+      snap = await read();
+      check('inspect over encounter', snap.top === 'inspect' && snap.state === 'game', JSON.stringify(snap.order) + ' ' + snap.top);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(50);
+      snap = await read();
+      check('inspect escape', snap.top !== 'inspect' && snap.state === 'game' && /inspectEncounter|Entire/.test(snap.focus), snap.focus + ' ' + snap.state + ' ' + snap.top);
+    }
+
     if (fails.length) {
       await shot('final');
       console.error('overlap stack e2e failed\n' + fails.join('\n'));
