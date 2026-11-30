@@ -305,6 +305,9 @@
       return res;
     }
     async function manualSave() {
+      const menu = $('#game-menu');
+      if (menu) menu.hidden = true;
+      if (window.Surfaces) window.Surfaces.sync();
       const res = await ctx.api.game.save(run.runId, 'manual', s);
       ctx.toast(res && res.ok ? t('game.saved') : t('toast.saveFailed'));
     }
@@ -664,6 +667,13 @@
           if (s.cat && n.id === s.cat.catId) continue;
           const li = el('li', 'met-cat');
           const mini = el('canvas', 'cat-mini'); mini.id = 'met-' + n.id;
+          // Entire cat can be asked before the async portrait lands. A stand-in bitmap
+          // keeps that click from no-op'ing; the paint replaces it.
+          if (!mini._full) {
+            const hold = document.createElement('canvas');
+            hold.width = 8; hold.height = 8;
+            mini._full = hold;
+          }
           const miniOpts = { frame: 'head', mode: 'headshot', place: 'directory' };
           if (n.stage === 'cub' || paintedTiger(n) || (!n.portraitId && (n.genes || n.look))) miniOpts.compose = true;
           ctx.portrait({ look: n.look, sex: n.sex, name: n.name, portraitId: n.portraitId, genes: n.genes || null, stage: n.stage, lifeStage: n.stage }, mini, miniOpts).catch(() => {});
@@ -1253,11 +1263,6 @@
       if (eventCard) applyCardShell(eventCard);
       const day = document.getElementById('day-end');
       if (day && !day.hidden && day.childElementCount) applyCardShell(day);
-      const perk = document.getElementById('perk-modal');
-      if (perk) {
-        const actions = document.getElementById('game-actions');
-        if (actions) actions.hidden = true;
-      }
       const tip = document.getElementById('tutorial-card');
       if (tip) applyCardShell(tip);
       const actions = document.getElementById('game-actions');
@@ -1786,6 +1791,10 @@
       const land0 = document.getElementById('home-landscape');
       if (land0 && !(s && s.phase === 'encounter')) land0.src = homeLandscapeFile();
       renderChrome(); renderNav(); renderHud(); renderTutorial(); renderPanel(); renderRegion(); renderActions(); renderReport(); renderEvent(); renderPerkModal();
+      if (document.getElementById('perk-modal')) {
+        const sheet = $('#game-actions');
+        if (sheet) sheet.hidden = true;
+      }
       measureShellTop();
       shellCards();
       if (typeof window !== 'undefined' && window.__placeHudClear) window.__placeHudClear();
@@ -1794,6 +1803,7 @@
       keepOnePrimary(spot && spot.tagName === 'BUTTON' ? spot : null);
       markMode();
       placeTutorial();
+      if (typeof window !== 'undefined' && window.Surfaces) window.Surfaces.sync();
       const evOpen = !$('#game-event').hidden;
       const perkOpen = !!document.getElementById('perk-modal');
       let target = null;
@@ -1815,6 +1825,7 @@
       else if (view !== 'home') mode = 'book';
       else if (!$('#game-actions').hidden) mode = 'choosing';
       game.dataset.mode = mode;
+      game.dataset.panel = view || 'home';
       const drawer = $('#place-drawer');
       if (drawer) drawer.open = mode === 'home';
     }
@@ -2116,7 +2127,14 @@
       }
       if (d.g === 'openMenu') {
         const menu = $('#game-menu');
-        if (menu) menu.hidden = !menu.hidden;
+        if (!menu) return;
+        if (menu.hidden) {
+          menu.hidden = false;
+          if (window.Surfaces) window.Surfaces.note('menu', b);
+        } else {
+          menu.hidden = true;
+          if (window.Surfaces) window.Surfaces.sync();
+        }
         return;
       }
       if (d.g === 'aboutPlace') {
@@ -2139,6 +2157,7 @@
         renderActions();
         placeTutorial();
         if (typeof window !== 'undefined' && window.__placeHudClear) window.__placeHudClear();
+        if (window.Surfaces) window.Surfaces.note('sheet', b);
         return;
       }
       if (d.g === 'pickHunt') { uiStep = 'hunt'; $('#game-actions').hidden = false; renderActions(); return; }
@@ -2214,6 +2233,7 @@
         img.src = src.src; img.alt = src.alt;
         box.hidden = false;
         box._opener = b;
+        if (window.Surfaces) window.Surfaces.note('inspect', b);
         ctx.focus(document.getElementById('encounter-inspect-close'));
         return;
       }
@@ -2277,7 +2297,7 @@
     }
 
     return {
-      E, start, resume, render, renderSummary, onClick, focusScope, refocus, back,
+      E, start, resume, render, renderSummary, onClick, focusScope, refocus, back, showView,
       state: () => s, setState: (x) => { s = x; }, run: () => run, act, lastSaved: () => lastSaved, busy: () => busy
     };
   }

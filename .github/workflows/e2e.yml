@@ -1,7 +1,7 @@
 name: Unit and e2e
 on:
   push:
-    branches: [cursor/ui-overflow-0112, cursor/art-tiger45]
+    branches: [cursor/ui-overflow-0112, cursor/art-tiger45, cursor/overlap-e2e]
     paths:
       - src/**
       - test/**
@@ -36,6 +36,13 @@ jobs:
         run: npm test
       - name: End-to-end tests
         run: xvfb-run -a node test/e2e/run-all.js
+      - name: Overlap e2e screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: overlap-e2e-fails
+          path: qa/overlap-e2e/
+          if-no-files-found: ignore
       - name: Tiger r4.5 contact sheet
         if: always()
         uses: actions/upload-artifact@v4

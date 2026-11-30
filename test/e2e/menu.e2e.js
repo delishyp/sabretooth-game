@@ -118,6 +118,14 @@ const st = (page) => page.evaluate(() => window.__menuDebug.state());
 /** Creator with defaults: Up (button row, Next) Enter → step 2, Up (Start) Enter. */
 async function throughCreator(page) { for (let i = 0; i < 4; i++) { await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter'); } }
 const waitState = (page, state) => page.waitForFunction((s) => window.__menuDebug.state().state === s, state, { timeout: 3000 }).catch(() => {});
+/** A tip or the Menu sits on the stack, so one Escape closes that surface and the next leaves the game. */
+async function backToRoot(page) {
+  for (let i = 0; i < 6 && (await st(page)).state !== 'root'; i++) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(40);
+  }
+  await waitState(page, 'root');
+}
 
 (async () => {
   let failures = 0; const check = async (name, fn) => { try { await fn(); console.log('PASS', name); } catch (e) { failures++; console.log('FAIL', name, e.message); } };
@@ -134,7 +142,7 @@ const waitState = (page, state) => page.waitForFunction((s) => window.__menuDebu
       for (const [slot, [style, death]] of combos.slice(i, i + 2).entries()) {
         await check(`keyboard starts ${style} + ${death}`, async () => {
           await page.mouse.move(2, 2);
-          if ((await st(page)).state !== 'root') { await page.keyboard.press('Escape'); await waitState(page, 'root'); }
+          if ((await st(page)).state !== 'root') await backToRoot(page);
           await page.keyboard.press('Enter');                       // root default focus = New Game (no saves)
           await waitState(page, 'newGameSetup');
           const s0 = await st(page);
@@ -152,7 +160,7 @@ const waitState = (page, state) => page.waitForFunction((s) => window.__menuDebu
         });
       }
       if (i === 0) await check('both slots full → replace flow uses the summaryReplacing line', async () => {
-        await page.keyboard.press('Escape'); await waitState(page, 'root'); await page.keyboard.press('Enter');
+        await backToRoot(page); await page.keyboard.press('Enter');
         await waitState(page, 'slotsFull');
         assert.strictEqual((await st(page)).state, 'slotsFull');
         await page.keyboard.press('Enter');                         // first run card → confirm dialog (focus Cancel)
@@ -699,7 +707,7 @@ const waitState = (page, state) => page.waitForFunction((s) => window.__menuDebu
         await page.evaluate(() => window.__menuDebug.show('starting')); await page.waitForTimeout(400);
         const mid = await mus(page); assert.strictEqual(mid.state, 'fadingOut'); assert.ok(mid.fadeGain < 0.9, String(mid.fadeGain));
         await waitMusic(page, 'stopped'); assert.strictEqual((await mus(page)).state, 'stopped');
-        await page.keyboard.press('Escape'); await waitState(page, 'root'); await waitMusic(page, 'playing');
+        await backToRoot(page); await waitMusic(page, 'playing');
         const m = await mus(page); assert.strictEqual(m.state, 'playing'); assert.ok(m.fadeGain < 0.9, 'restarts from a fade-in');
       });
       await app.close(); await new Promise((r) => setTimeout(r, 500));

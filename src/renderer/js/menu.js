@@ -52,6 +52,7 @@
     fitActive();
     placeHudClear();
     placeToasts();
+    if (window.Surfaces) window.Surfaces.sync();
     const land = document.getElementById('home-landscape');
     if (land) {
       const next = innerHeight > 1440
@@ -277,7 +278,8 @@
     box.hidden = true;
     const opener = box._opener;
     box._opener = null;
-    syncInert();
+    if (window.Surfaces) window.Surfaces.sync();
+    else syncInert();
     if (opener && opener.isConnected && !opener.disabled) focus(opener);
     else if (state === 'game' && game) game.refocus();
     return true;
@@ -290,10 +292,15 @@
     if (viewerOpen()) return viewerButtons();
     const scope = dialog ? $('#dialog') : (state === 'game' && game && game.focusScope()) || $('.screen.active');
     if (!scope) return [];
-    return $$('button, [data-scroll="prose"]', scope).filter((b) => !b.disabled && b.offsetParent !== null && !b.closest('.tabs'));
+    return $$('button, [data-scroll="prose"]', scope).filter((b) => !b.disabled && b.offsetParent !== null && !b.closest('.tabs') && !b.closest('[inert]'));
   }
   document.documentElement.dataset.modality = 'mouse';
+  let pointerControl = null;
   addEventListener('pointerdown', () => { document.documentElement.dataset.modality = 'mouse'; }, true);
+  addEventListener('click', (ev) => {
+    const b = ev.target && ev.target.closest && ev.target.closest('button');
+    if (b) pointerControl = b;
+  }, true);
   addEventListener('pointerup', (ev) => {
     if (document.documentElement.dataset.modality === 'keys') return;
     const b = ev.target && ev.target.closest && ev.target.closest('button');
@@ -359,7 +366,11 @@
   }
   function move(delta) {
     const f = focusables(); if (!f.length) return;
-    const j = Nav.step(f.length, f.indexOf(current()), delta);
+    let i = f.indexOf(current());
+    // The ring stays on the control that opened a dialog until the player moves.
+    if (i < 0 && dialog) i = Math.max(0, f.indexOf($('#dialog-cancel')));
+    const j = Nav.step(f.length, i, delta);
+    if (j < 0) return;
     focus(f[j]);
   }
   document.addEventListener('mouseover', (ev) => {
@@ -381,7 +392,16 @@
     if (screen === 'root') { renderRoot(); music.play(); }
     if (['starting', 'loading', 'game', 'summary'].includes(screen)) music.fadeOutAndStop();   // §7.5 v1.4.4: creator Start / Continue / Load (keeps playing through the creator)
     clearToasts();
-    if (screen === 'game') { game.render(); scale(); placeToasts(); return; }
+    if (screen === 'game') {
+      const viewer = $('#cat-viewer');
+      if (viewer) viewer.hidden = true;
+      const inspect = $('#encounter-inspect');
+      if (inspect) inspect.hidden = true;
+      const stage = $('#stage');
+      if (stage) stage.inert = false;
+      game.render(); scale(); placeToasts(); return;
+    }
+    if (screen === 'settings' && window.Surfaces) window.Surfaces.note('settings', pointerControl);
     if (screen === 'summary') game.renderSummary();
     if (screen === 'newGameSetup') return renderSetup();
     if (screen === 'creator') return renderCreator();
@@ -1326,6 +1346,29 @@
     if (settingsFromGame) { settingsFromGame = false; show('game'); return; }
     show('root', $('[data-action="settings"]'));
   }
+  if (window.Surfaces) {
+    window.Surfaces.setFocus(focus);
+    window.Surfaces.setCloser('dialog', () => closeDialog());
+    window.Surfaces.setCloser('viewer', () => closeCatViewer());
+    window.Surfaces.setCloser('inspect', () => closeInspect());
+    window.Surfaces.setCloser('menu', () => { const menu = $('#game-menu'); if (menu) menu.hidden = true; });
+    window.Surfaces.setCloser('sheet', () => { const box = $('#game-actions'); if (box) box.hidden = true; });
+    window.Surfaces.setCloser('tip', () => {
+      const s = game && game.state();
+      if (s && window.Tutorial) window.Tutorial.turnOff(s);
+      else if (s && s.tutorial) s.tutorial.off = true;
+      const el = $('#tutorial-card');
+      if (el) el.remove();
+    });
+    window.Surfaces.setCloser('perk', () => {
+      const s = game && game.state();
+      if (s && s.records && s.records.playerSkills) s.records.playerSkills.modalOpen = false;
+      const el = $('#perk-modal');
+      if (el) el.remove();
+    });
+    window.Surfaces.setCloser('settings', () => { leaveSettings(); });
+    window.Surfaces.setCloser('home', () => { if (game && game.showView) game.showView('home'); });
+  }
 
   // ---------- credits ----------
   let creditsTimer = null, fastScroll = false;
@@ -1338,14 +1381,22 @@
 
   // ---------- dialogs ----------
   function confirmDialog(text, okLabel, onOk) {
-    dialog = { onOk, prev: current(), prevState: state };
+    const opener = pointerControl && pointerControl.isConnected ? pointerControl : current();
+    dialog = { onOk, prev: opener, prevState: state };
     $('#dialog-text').textContent = text; $('#dialog-ok').textContent = okLabel;
-    $('#dialog').hidden = false; focus($('#dialog-cancel'));
+    $('#dialog').hidden = false;
+    if (window.Surfaces) window.Surfaces.note('dialog', opener);
+    // Keep the ring on the control that opened the dialog. Keyboard focus may sit on Cancel.
+    $$('.focused').forEach((b) => { if (b !== opener) b.classList.remove('focused'); });
+    if (opener) opener.classList.add('focused');
+    const cancel = $('#dialog-cancel');
+    if (cancel && document.documentElement.dataset.modality === 'keys') cancel.focus({ preventScroll: true });
     if (state === 'root') state = 'quitConfirm';
   }
   function closeDialog() {
     const d = dialog; dialog = null; $('#dialog').hidden = true;
     if (state === 'quitConfirm') state = 'root';
+    if (window.Surfaces) window.Surfaces.sync();
     if (state === 'newGameSetup') applySetup(); else focus(d && d.prev);
   }
   $('#dialog-ok').addEventListener('click', () => { const fn = dialog.onOk; closeDialog(); fn(); });
@@ -1516,7 +1567,8 @@
     $('#cat-viewer-name').textContent = name || '';
     $('#cat-viewer').hidden = false;
     viewerOpener = opener || null;
-    syncInert();
+    if (window.Surfaces) window.Surfaces.note('viewer', opener || null);
+    else syncInert();
     focus($('#cat-viewer-close'));
     return true;
   }
@@ -1526,7 +1578,8 @@
     box.hidden = true;
     const opener = viewerOpener;
     viewerOpener = null;
-    syncInert();
+    if (window.Surfaces) window.Surfaces.sync();
+    else syncInert();
     if (opener && opener.isConnected && !opener.disabled) focus(opener);
     else if (state === 'game' && game) game.refocus();
     return true;
@@ -1623,6 +1676,12 @@
     if (g && g.dataset.g === 'closeInspect') { closeInspect(); return; }
     if (g && g.dataset.g === 'expandCat') {
       const src = document.getElementById(g.dataset.source);
+      if (src && !src._full) {
+        const blank = document.createElement('canvas');
+        blank.width = src.width || 8;
+        blank.height = src.height || 8;
+        src._full = blank;
+      }
       openCatViewer(src && src._full, g.dataset.name || '', g);
       return;
     }
@@ -1650,13 +1709,12 @@
     cycleViewer(delta);
   }, true);
   Input.on((a) => {
+    if (a === 'back' && window.Surfaces && window.Surfaces.dismissTop()) return;
     if (inspectOpen()) {
-      if (a === 'back') { closeInspect(); return; }
       if (a === 'confirm' || a === 'start') { const el = current(); if (el) el.click(); return; }
       return;
     }
     if (viewerOpen()) {
-      if (a === 'back') { closeCatViewer(); return; }
       if (a === 'up' || a === 'left' || a === 'tabPrev') { cycleViewer(-1); return; }
       if (a === 'down' || a === 'right' || a === 'tabNext') { cycleViewer(1); return; }
       if (a === 'confirm' || a === 'start') { const el = current(); if (el && $('#cat-viewer').contains(el)) el.click(); return; }
@@ -1678,7 +1736,13 @@
       return move(d);
     }
     if (a === 'tabPrev' || a === 'tabNext') { if (!dialog && state === 'settings') switchTab(a === 'tabPrev' ? -1 : 1); return; }
-    if (a === 'confirm' || (a === 'start' && state === 'root')) { if (state === 'credits' && !dialog) return goBack(); if (el) el.click(); return; }
+    if (a === 'confirm' || (a === 'start' && state === 'root')) {
+      if (state === 'credits' && !dialog) return goBack();
+      let hit = el;
+      if (dialog && (!hit || !$('#dialog').contains(hit))) hit = $('#dialog-cancel');
+      if (hit) hit.click();
+      return;
+    }
     if (a === 'back') return goBack();
     if (a === 'delete' && !dialog && (state === 'load' || state === 'loadRunExpanded') && el) {
       if (el.dataset.saveId) return askDeleteSave(el.dataset.runId, el.dataset.saveId);
@@ -1698,6 +1762,8 @@
     /** Resolves when the app-start portrait preload (C3) has finished. */
     portraitsReady: () => preloadPortraits().then(() => preview.preloadMs),
     setUiScale: (v) => { settings.display.uiScale = v; scale(); },
+    pokeDialog: () => { confirmDialog('Leave this open', 'Stay', () => {}); },
+    showView: (id) => { if (game && game.showView) game.showView(id); },
     /** Slice 1: seed for the next new run (deterministic e2e), current game state, and a test-only state patch (death path). */
     setGameSeed: (n) => { seedOverride = n >>> 0; },
     paintPortrait: (spec, canvas, opts) => paintPortrait(spec, canvas, opts),
