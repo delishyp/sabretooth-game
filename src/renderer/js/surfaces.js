@@ -331,21 +331,29 @@
     return false;
   }
 
+  let lastMem = null;
+  function focusBack(mem) {
+    const back = resolveOpener(mem);
+    if (!back || back.disabled) return null;
+    focusFn(back);
+    if (back.focus) back.focus({ preventScroll: true });
+    return back;
+  }
   function dismissTop() {
     reconcile();
     const id = topDismissable();
     if (!id) return false;
     const mem = openers.get(id) || null;
+    lastMem = mem;
     openers.delete(id);
     order = order.filter((have) => have !== id);
     hide(id);
     sync();
-    const back = resolveOpener(mem);
-    if (back && !back.disabled) {
-      focusFn(back);
-      if (back.focus) back.focus({ preventScroll: true });
-    }
+    focusBack(mem);
     return true;
+  }
+  function refocus() {
+    if (lastMem) focusBack(lastMem);
   }
 
   function bind() {
@@ -378,6 +386,7 @@
     note: note,
     sync: sync,
     dismissTop: dismissTop,
+    refocus: refocus,
     setCloser: setCloser,
     setFocus: setFocus,
     isOpen: isOpen,

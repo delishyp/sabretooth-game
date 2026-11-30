@@ -424,6 +424,12 @@ async function runSession(session) {
       await page.waitForTimeout(50);
       snap = await read();
       check(tag + ' escape pops perk only', !snap.open.perk && snap.open.menu && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
+      await open('menu');
+      await open('perk');
+      await page.locator('#perk-modal [data-g="perkLater"]').click();
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' perk later leaves menu', !snap.open.perk && snap.open.menu && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
 
       await reset();
       await open('day');
@@ -432,6 +438,12 @@ async function runSession(session) {
       await page.waitForTimeout(50);
       snap = await read();
       check(tag + ' escape pops tip on day-end', !snap.open.tip && snap.open.day && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
+      await open('day');
+      await open('tip');
+      await page.locator('[data-g="tutorialOff"]').click();
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' tip turn off leaves day', !snap.open.tip && snap.open.day && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
 
       await reset();
       await page.locator('[data-g="nav"][data-view="lore"]').click();
@@ -602,7 +614,7 @@ async function runSession(session) {
         check(tag + ' outside-menu viewer ' + how + ' focus', landed.g === 'expandCat' && landed.inPanel && landed.active === 'expandCat' && landed.activeInPanel, JSON.stringify(landed));
       }
 
-      for (const how of ['escape', 'back', 'outside']) {
+      for (const how of ['escape', 'back', 'outside', 'close']) {
         await reset();
         await page.locator('[data-g="openMenu"]').click();
         await page.evaluate(() => document.querySelector('[data-g="openActions"]').click());
@@ -613,7 +625,8 @@ async function runSession(session) {
         await page.mouse.move(2, 2);
         if (how === 'escape') await page.keyboard.press('Escape');
         else if (how === 'back') await page.mouse.click(18, 18, { button: 'right' });
-        else await page.mouse.click(12, 12);
+        else if (how === 'outside') await page.mouse.click(12, 12);
+        else await page.locator('#game-actions [data-g="closeSheet"]').click();
         await page.waitForTimeout(40);
         snap = await read();
         const landed = await page.evaluate(() => {
@@ -722,6 +735,13 @@ async function runSession(session) {
       await page.waitForTimeout(40);
       snap = await read();
       check(tag + ' settings escape', snap.state === 'game' && !snap.settings && !snap.open.menu, snap.state + ' ' + JSON.stringify(snap.open));
+      await page.locator('[data-g="openMenu"]').click();
+      await page.locator('#game-menu [data-g="settings"]').click();
+      await page.waitForFunction(() => window.__menuDebug.state().state === 'settings');
+      await page.locator('.screen[data-screen="settings"] [data-action="back"]').click();
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' settings back', snap.state === 'game' && !snap.settings && !snap.open.menu, snap.state + ' ' + JSON.stringify(snap.open));
 
       await page.evaluate(() => window.__menuDebug.show('root'));
       await page.locator('[data-action="quit"]').click();
@@ -741,6 +761,11 @@ async function runSession(session) {
       await page.waitForTimeout(40);
       snap = await read();
       check(tag + ' quit outside', !snap.open.dialog && snap.state === 'root', snap.state + ' ' + JSON.stringify(snap.open));
+      await page.locator('[data-action="quit"]').click();
+      await page.locator('#dialog-cancel').click();
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' quit cancel', !snap.open.dialog && snap.state === 'root' && /quit/.test(await page.evaluate(() => (document.activeElement && (document.activeElement.dataset.action || document.activeElement.dataset.g)) || '')), snap.state);
 
       if (!fails.some((f) => f.startsWith(tag))) continue;
       await shot(tag);
@@ -902,6 +927,14 @@ async function runSession(session) {
       await page.waitForTimeout(50);
       snap = await read();
       check('inspect escape', snap.top !== 'inspect' && snap.state === 'game' && /inspectEncounter|Entire/.test(snap.focus), snap.focus + ' ' + snap.state + ' ' + snap.top);
+      if (await inspectBtn.count()) {
+        await inspectBtn.click();
+        await page.waitForTimeout(40);
+        await page.locator('#encounter-inspect-close').click();
+        await page.waitForTimeout(40);
+        snap = await read();
+        check('inspect close', snap.top !== 'inspect' && snap.state === 'game' && /inspectEncounter|Entire/.test(snap.focus), snap.focus + ' ' + snap.state);
+      }
     }
 
     if (fails.length) {

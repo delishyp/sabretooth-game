@@ -1378,8 +1378,11 @@
     });
     window.Surfaces.setCloser('tip', () => {
       const s = game && game.state();
-      if (s && window.Tutorial) window.Tutorial.turnOff(s);
-      else if (s && s.tutorial) s.tutorial.off = true;
+      const keep = document.documentElement.dataset.tipKeep === '1';
+      if (!keep && s && s.tutorial && s.tutorial.active) {
+        if (window.Tutorial) window.Tutorial.turnOff(s);
+        else s.tutorial.off = true;
+      }
       const el = $('#tutorial-card');
       if (el) el.remove();
     });
@@ -1422,8 +1425,14 @@
     if (window.Surfaces) window.Surfaces.sync();
     if (state === 'newGameSetup') applySetup(); else focus(d && d.prev);
   }
-  $('#dialog-ok').addEventListener('click', () => { const fn = dialog.onOk; closeDialog(); fn(); });
-  $('#dialog-cancel').addEventListener('click', closeDialog);
+  $('#dialog-ok').addEventListener('click', () => {
+    const fn = dialog && dialog.onOk;
+    if (!(window.Surfaces && window.Surfaces.dismissTop())) closeDialog();
+    if (fn) fn();
+  });
+  $('#dialog-cancel').addEventListener('click', () => {
+    if (!(window.Surfaces && window.Surfaces.dismissTop())) closeDialog();
+  });
 
   // ---------- slice 1 game (js/game-screen.js over js/slice.js) ----------
   /** NPC / player portrait: same compositor as the creator. spec = {genes, sex} (player) | {look, sex} (NPC: a common creator look). */
@@ -1740,6 +1749,7 @@
     back: () => goBack()
   };
   async function goBack() {
+    if (window.Surfaces && window.Surfaces.dismissTop()) return;
     if (dialog) return closeDialog();
     if (state === 'settings') return leaveSettings();
     if (state === 'root') return quit();
@@ -1755,8 +1765,14 @@
   }
   document.addEventListener('click', (ev) => {
     const g = ev.target.closest('[data-g]');
-    if (g && g.dataset.g === 'closeViewer') { closeCatViewer(); return; }
-    if (g && g.dataset.g === 'closeInspect') { closeInspect(); return; }
+    if (g && g.dataset.g === 'closeViewer') {
+      if (!(window.Surfaces && window.Surfaces.dismissTop())) closeCatViewer();
+      return;
+    }
+    if (g && g.dataset.g === 'closeInspect') {
+      if (!(window.Surfaces && window.Surfaces.dismissTop())) closeInspect();
+      return;
+    }
     if (g && g.dataset.g === 'expandCat') {
       const src = document.getElementById(g.dataset.source);
       const menu = $('#game-menu');

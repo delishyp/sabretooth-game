@@ -2108,8 +2108,19 @@
     }
     function onClick(b) {
       const d = b.dataset;
-      if (d.g === 'tutorialDismiss') { if (Tutorial) Tutorial.dismiss(s, tutorialFacts()); render(); return; }
-      if (d.g === 'tutorialOff') { if (Tutorial) Tutorial.turnOff(s, tutorialFacts()); render(); return; }
+      if (d.g === 'tutorialDismiss' || d.g === 'tutorialOff') {
+        if (Tutorial) {
+          if (d.g === 'tutorialDismiss') Tutorial.dismiss(s, tutorialFacts());
+          else Tutorial.turnOff(s, tutorialFacts());
+        }
+        document.documentElement.dataset.tipKeep = '1';
+        const closed = window.Surfaces && window.Surfaces.dismissTop();
+        delete document.documentElement.dataset.tipKeep;
+        if (s.tutorial && s.tutorial.active) render();
+        else if (!closed) render();
+        if (closed && window.Surfaces && window.Surfaces.refocus) window.Surfaces.refocus();
+        return;
+      }
       if (d.g === 'goalOpen') { if (sceneOpen()) return; view = 'lore'; render(); return; }
       if (d.g === 'selectCat') { selectedCat = d.cat; view = 'cats'; render(); return; }
       if (d.g === 'deedFilter') { view = 'lore'; render(); return; }
@@ -2140,7 +2151,7 @@
         if (menu.hidden) {
           menu.hidden = false;
           if (window.Surfaces) window.Surfaces.note('menu', b);
-        } else {
+        } else if (!(window.Surfaces && window.Surfaces.dismissTop())) {
           menu.hidden = true;
           if (window.Surfaces) window.Surfaces.sync();
         }
@@ -2152,10 +2163,11 @@
         return;
       }
       if (d.g === 'closeSheet') {
-        const box = $('#game-actions');
-        if (box) box.hidden = true;
         uiStep = 'main';
         uiMore = false;
+        if (window.Surfaces && window.Surfaces.dismissTop()) return;
+        const box = $('#game-actions');
+        if (box) box.hidden = true;
         render();
         return;
       }
@@ -2236,8 +2248,12 @@
       if (d.g === 'sceneChoose') return act({ type: 'sceneChoose', choiceId: d.choice });
       if (d.g === 'challenge') return act({ type: 'challenge', catId: d.cat });
       if (d.g === 'perkOpen') return act({ type: 'perkOpen' });
-      if (d.g === 'perkChoose') return act({ type: 'perkChoose', perkId: d.perk });
-      if (d.g === 'perkLater') return act({ type: 'perkLater' });
+      if (d.g === 'perkLater' || d.g === 'perkChoose') {
+        const closed = window.Surfaces && window.Surfaces.dismissTop();
+        const r = act({ type: d.g === 'perkLater' ? 'perkLater' : 'perkChoose', perkId: d.perk });
+        if (closed && window.Surfaces && window.Surfaces.refocus) window.Surfaces.refocus();
+        return r;
+      }
       if (d.g === 'found') return act({ type: 'found', name: d.name });
       if (d.g === 'inspectEncounter') {
         const src = document.querySelector('.encounter-img');
@@ -2301,8 +2317,9 @@
           renderActions();
           return true;
         }
-        box.hidden = true;
         uiStep = 'main';
+        if (window.Surfaces && window.Surfaces.dismissTop()) return true;
+        box.hidden = true;
         render();
         return true;
       }
