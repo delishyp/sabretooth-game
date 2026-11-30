@@ -1654,8 +1654,10 @@
     viewerSource = null;
     if (window.Surfaces) window.Surfaces.sync();
     else syncInert();
-    if (opener && opener.isConnected && !opener.disabled) focus(opener);
-    else if (state === 'game' && game) game.refocus();
+    if (opener && opener.isConnected && !opener.disabled) {
+      focus(opener);
+      if (opener.matches && opener.matches('[data-g="openMenu"]')) opener.focus({ preventScroll: true });
+    } else if (state === 'game' && game) game.refocus();
     return true;
   }
   function cycleViewer(delta) {
@@ -1750,7 +1752,14 @@
     if (g && g.dataset.g === 'closeInspect') { closeInspect(); return; }
     if (g && g.dataset.g === 'expandCat') {
       const src = document.getElementById(g.dataset.source);
-      if (src) openCatViewer(src, g.dataset.name || '', g);
+      const menu = $('#game-menu');
+      let opener = g;
+      if (menu && menu.contains(g) && !menu.hidden) {
+        menu.hidden = true;
+        if (window.Surfaces) window.Surfaces.sync();
+        opener = document.querySelector('[data-g="openMenu"]') || g;
+      }
+      if (src) openCatViewer(src, g.dataset.name || '', opener);
       return;
     }
     if (g && game && !g.disabled) {

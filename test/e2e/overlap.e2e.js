@@ -584,6 +584,34 @@ async function runSession(session) {
       snap = await read();
       check(tag + ' viewer menu escape', !snap.open.viewer && snap.open.menu && /expandCat|Entire/.test(snap.focus), snap.focus + ' ' + JSON.stringify(snap.open));
 
+      for (const how of ['escape', 'back', 'outside']) {
+        await reset();
+        await page.locator('[data-g="openMenu"]').click();
+        const started = Date.now();
+        await page.locator('#home-expand').click();
+        await page.waitForFunction(() => {
+          const img = document.getElementById('cat-viewer-bitmap');
+          return !!(img && !img.hidden && img.complete && img.naturalWidth >= 1000);
+        }, null, { timeout: 3000 });
+        check(tag + ' menu-then-viewer ' + how + ' 3s', Date.now() - started <= 3000, String(Date.now() - started));
+        await viewerArt(tag + ' menu-then-viewer ' + how);
+        snap = await read();
+        check(tag + ' menu-then-viewer ' + how + ' menu closed', !snap.open.menu && snap.order.indexOf('menu') < 0, JSON.stringify(snap.order));
+        check(tag + ' menu-then-viewer ' + how + ' only viewer', snap.order.length === 1 && snap.order[0] === 'viewer' && snap.top === 'viewer', JSON.stringify(snap.order));
+        await page.mouse.move(2, 2);
+        if (how === 'escape') await page.keyboard.press('Escape');
+        else if (how === 'back') await page.mouse.click(18, 18, { button: 'right' });
+        else await page.mouse.click(12, 12);
+        await page.waitForTimeout(40);
+        snap = await read();
+        const active = await page.evaluate(() => {
+          const el = document.activeElement;
+          return el ? (el.dataset.g || el.id || '') : '';
+        });
+        check(tag + ' menu-then-viewer ' + how + ' empty', snap.order.length === 0 && !snap.open.menu && !snap.open.viewer && snap.state === 'game', JSON.stringify(snap.order) + ' ' + snap.state);
+        check(tag + ' menu-then-viewer ' + how + ' focus', active === 'openMenu', active);
+      }
+
       await reset();
       await open('card');
       await openExpand('#game-event [data-g="expandCat"], #home-expand');
