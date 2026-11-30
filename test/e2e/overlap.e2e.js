@@ -245,12 +245,12 @@ const SIZES = process.env.OVERLAP_FAST
       await fit(w, h, scale);
       await reset();
 
-      await open('card');
+      await open('day');
       await open('menu');
       await open('tip');
       let snap = await read();
-      check(tag + ' nested order', snap.order.indexOf('card') < snap.order.indexOf('menu') && snap.order.indexOf('menu') < snap.order.indexOf('tip') && snap.top === 'tip', JSON.stringify(snap.order));
-      check(tag + ' nested z', snap.own.tip > snap.own.menu && snap.own.menu > snap.own.card, JSON.stringify(snap.own));
+      check(tag + ' nested order', snap.order.indexOf('day-end') < snap.order.indexOf('menu') && snap.order.indexOf('menu') < snap.order.indexOf('tip') && snap.top === 'tip', JSON.stringify(snap.order));
+      check(tag + ' nested z', snap.own.tip > snap.own.menu && snap.own['day-end'] > 0 && snap.own.tip > snap.own['day-end'], JSON.stringify(snap.own));
       if (snap.menuBtn && snap.tipRect) {
         const under = snap.menuBtn.x >= snap.tipRect.x && snap.menuBtn.x <= snap.tipRect.x + snap.tipRect.width
           && snap.menuBtn.y >= snap.tipRect.y && snap.menuBtn.y <= snap.tipRect.y + snap.tipRect.height;
@@ -259,11 +259,11 @@ const SIZES = process.env.OVERLAP_FAST
       await page.keyboard.press('Escape');
       await page.waitForTimeout(50);
       snap = await read();
-      check(tag + ' escape pops tip only', snap.open.menu && snap.open.card && !snap.open.tip && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
+      check(tag + ' escape pops tip only', snap.open.menu && snap.open.day && !snap.open.tip && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
       await page.keyboard.press('Escape');
       await page.waitForTimeout(50);
       snap = await read();
-      check(tag + ' escape pops menu only', !snap.open.menu && snap.open.card && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
+      check(tag + ' escape pops menu only', !snap.open.menu && snap.open.day && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
 
       await reset();
       await open('tip');

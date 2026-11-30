@@ -252,8 +252,8 @@ img.portrait-bitmap[hidden], canvas[hidden] { display: none !important; }
 }
 .screen[data-mode="book"] .tutorial-card,
 .screen[data-mode="scene"] .tutorial-card { display: none !important; }
-html[data-surface-tip="1"] .screen[data-mode="scene"] .tutorial-card,
-html[data-surface-tip="1"] .screen[data-mode="days-end"] .tutorial-card {
+html[data-surface-tip="1"] .screen[data-mode="days-end"] .tutorial-card,
+html[data-surface-tip-talk="1"] .screen[data-mode="scene"] .tutorial-card {
   display: flex !important;
 }
 .lore-book { display: flex; flex-direction: column; min-height: 0; height: 100%; }

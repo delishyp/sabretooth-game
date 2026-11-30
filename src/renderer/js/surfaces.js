@@ -36,6 +36,9 @@
   ];
   const EXCLUSIVE = ['viewer', 'inspect', 'perk', 'dialog'];
   const OUTSIDE = ['viewer', 'inspect', 'dialog'];
+  // A tip stays on the stack for z-order and Escape. It does not take a full-bleed catch:
+  // the rest of the game still receives clicks. Menu, dialogs, the viewer, the sheet and the perk do.
+  const MODAL = ['menu', 'sheet', 'viewer', 'inspect', 'perk', 'dialog', 'settings'];
 
   const closers = {};
   const openers = new Map();
@@ -79,9 +82,13 @@
     if (id === 'tip') {
       const el = $('tutorial-card');
       if (!el || el.hidden) return false;
+      const event = $('game-event');
+      const talk = event && !event.hidden && event.querySelector('.conversation-card');
       document.documentElement.dataset.surfaceTip = '1';
+      if (talk) document.documentElement.dataset.surfaceTipTalk = '1';
       if (shown(el)) return true;
       document.documentElement.dataset.surfaceTip = '';
+      document.documentElement.dataset.surfaceTipTalk = '';
       return false;
     }
     if (id === 'settings') return shown(document.querySelector('.screen[data-screen="settings"].active'));
@@ -184,7 +191,7 @@
     const stage = $('stage');
     const main = $('game-main');
     if (main) main.style.removeProperty('z-index');
-    if (!row || !row.dismiss || !top) {
+    if (!row || !row.dismiss || !top || !MODAL.includes(topId)) {
       el.hidden = true;
       if (stage) stage.inert = false;
       return;
@@ -235,6 +242,9 @@
     const top = live[live.length - 1] || '';
     document.documentElement.dataset.surfaceTop = top;
     document.documentElement.dataset.surfaceTip = live.includes('tip') ? '1' : '';
+    const talking = document.querySelector('#game-event .conversation-card, #game-event .encounter-card');
+    const talkOpen = talking && document.getElementById('game-event') && !document.getElementById('game-event').hidden;
+    document.documentElement.dataset.surfaceTipTalk = (live.includes('tip') && talkOpen && document.querySelector('#game-event .conversation-card')) ? '1' : '';
     live.forEach((id, index) => {
       const el = rootOf(id);
       if (!el || !el.style) return;
@@ -245,7 +255,7 @@
       }
       el.style.setProperty('z-index', String(z), 'important');
       if (id === top) el.style.setProperty('pointer-events', 'auto', 'important');
-      else if ('inert' in el) el.inert = true;
+      else if (top !== 'tip' && 'inert' in el) el.inert = true;
     });
     if (shell && top === 'menu') {
       const menuAt = live.indexOf('menu');
@@ -326,7 +336,7 @@
       // element.click() from the nav-hold checks is untrusted and must not pop the viewer.
       if (!ev.isTrusted) return;
       const id = topDismissable();
-      if (!id || !ev.target || !ev.target.closest) return;
+      if (!id || id === 'tip' || !ev.target || !ev.target.closest) return;
       if (ev.__surfaceInside) {
         if (!backdropClick(id, ev.target)) return;
       } else if (ev.target.id === 'surface-catch' || ev.target.closest('#surface-catch')) return;
