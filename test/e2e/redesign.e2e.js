@@ -242,8 +242,14 @@ function probe() {
       }
       if (name.startsWith('first-meeting-')) {
         await page.waitForFunction(() => {
-          const imgs = [...document.querySelectorAll('#game-event img.headshot')];
-          return imgs.length >= 1 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+          const frames = [...document.querySelectorAll('#game-event .portrait-frame.is-headshot')];
+          if (frames.length < 2) return false;
+          return frames.every((frame) => {
+            const img = frame.querySelector('img.headshot');
+            const canvas = frame.querySelector('canvas');
+            if (img && img.complete && img.naturalWidth > 0) return true;
+            return !!(canvas && canvas.width > 8);
+          });
         }, null, { timeout: 8000 });
         const meet = await page.evaluate(() => {
           const hits = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
