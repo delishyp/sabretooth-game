@@ -49,7 +49,22 @@ const SIZES = [
     await press('ArrowUp', 'Enter', 'ArrowUp', 'Enter', 'ArrowUp', 'Enter', 'ArrowUp', 'Enter');
     await page.waitForFunction(() => window.__menuDebug.state().state === 'game');
 
-    const showTalk = () => page.evaluate(async () => {
+    const pin = async (fn) => {
+      await page.evaluate((source) => {
+        window.__e2eDone = false;
+        window.__e2eErr = '';
+        const run = (0, eval)('(' + source + ')');
+        window.__e2eJob = Promise.resolve().then(run).then(
+          (value) => { window.__e2eVal = value; window.__e2eDone = true; },
+          (err) => { window.__e2eErr = String(err && err.stack || err); window.__e2eDone = true; }
+        );
+      }, fn.toString());
+      await page.waitForFunction(() => window.__e2eDone, null, { timeout: 15000 });
+      const box = await page.evaluate(() => ({ err: window.__e2eErr, val: window.__e2eVal }));
+      if (box.err) throw new Error(box.err);
+      return box.val;
+    };
+    const showTalk = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -62,7 +77,7 @@ const SIZES = [
       game.render();
       return !!document.querySelector('.card-shell-head .event-cast');
     });
-    const showCouncil = () => page.evaluate(async () => {
+    const showCouncil = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -80,7 +95,7 @@ const SIZES = [
       const body = document.querySelector('.card-shell.is-council .card-shell-body');
       return !!(body && body.scrollHeight > body.clientHeight + 8);
     });
-    const showHunt = () => page.evaluate(async () => {
+    const showHunt = () => pin(async () => {
       await window.__menuDebug.show('game');
       const s = window.__menuDebug.game().state;
       window.__menuDebug.gamePatch({
@@ -104,7 +119,7 @@ const SIZES = [
       });
       return document.querySelectorAll('.scene-actor').length;
     });
-    const showReport = () => page.evaluate(async () => {
+    const showReport = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
@@ -129,7 +144,7 @@ const SIZES = [
         chip: !!document.querySelector('.chip')
       };
     });
-    const showEvent = () => page.evaluate(async () => {
+    const showEvent = () => pin(async () => {
       await window.__menuDebug.show('game');
       const game = window.__menuDebug.game();
       const s = game.state;
