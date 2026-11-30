@@ -1228,7 +1228,14 @@
   }
 
   // ---------- load ----------
+  let overlapLoadExpanded = false;
   function renderLoad() {
+    const dev = !(window.sabretooth && window.sabretooth.packaged);
+    if (dev && !overlapLoadExpanded && !expandedRunId) {
+      const first = runs.find((r) => r && !r.damaged && r.saves && r.saves.length);
+      if (first) expandedRunId = first.runId;
+      overlapLoadExpanded = true;
+    }
     const box = $('#run-list'); box.innerHTML = '';
     runs.forEach((r, i) => {
       const card = runCard(r, i); box.appendChild(card);
@@ -1247,7 +1254,16 @@
           b.textContent = seasonName ? `A ${seasonName.toLowerCase()} save` : 'A saved day';
           b.addEventListener('click', () => loadSave(r.runId, sv.saveId));
         }
+        const delSave = document.createElement('button');
+        delSave.type = 'button';
+        delSave.className = 'danger';
+        delSave.dataset.action = 'delete';
+        delSave.dataset.runId = r.runId;
+        delSave.dataset.saveId = sv.saveId;
+        delSave.textContent = 'Delete save';
+        delSave.addEventListener('click', (ev) => { ev.stopPropagation(); askDeleteSave(r.runId, sv.saveId); });
         list.appendChild(b);
+        list.appendChild(delSave);
       }
       if (!r.saves.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = t('load.noSaves'); list.appendChild(p); }
       const del = document.createElement('button'); del.className = 'danger'; del.textContent = t('load.deleteRun'); del.dataset.deleteRun = r.runId;
@@ -1928,7 +1944,53 @@
       show(s);
     }
   };
-  if (window.sabretooth && window.sabretooth.packaged) delete window.__menuDebug.showTigerProof;
+  /**
+   * Dev-only. Loads a save from src/dev/overlap-fixtures (not shipped in a packaged build).
+   * dialogue-tip: resume into a conversation with a tutorial tip on screen.
+   * delete-save: Load screen with that save's delete confirm open.
+   * councils: resume a founded pride and open Councils.
+   * Tracker case names: nav-dialogue-with-tip, dialog-delete-save, councils-panel.
+   */
+  const overlapReady = {};
+  if (!(window.sabretooth && window.sabretooth.packaged)) {
+    for (const fixtureName of ['dialogue-tip', 'delete-save', 'councils']) {
+      fetch(new URL('../dev/overlap-fixtures/' + fixtureName + '.json', window.location.href))
+        .then((res) => res.ok ? res.json() : null)
+        .then((body) => { if (body) overlapReady[fixtureName] = body; })
+        .catch(() => {});
+    }
+  }
+  window.__menuDebug.loadOverlapFixture = async (name) => {
+    const cached = overlapReady[name];
+    if (cached && game && game.E && name !== 'delete-save') {
+      try {
+        game.setState(game.E.migrate(cached.game));
+        if (name === 'councils' && game.showView) game.showView('councils');
+        else game.render();
+      } catch (err) { /* the installed save below still loads */ }
+    }
+    const dev = window.sabretooth && window.sabretooth.dev;
+    if (!dev || !dev.installOverlapFixture) return { ok: !!cached, reason: cached ? null : 'packaged' };
+    const installed = await dev.installOverlapFixture(name);
+    if (name === 'delete-save') {
+      await refreshSlots();
+      expandedRunId = installed.runId;
+      show('load');
+      const btn = document.querySelector('[data-action="delete"][data-save-id="' + installed.saveId + '"]');
+      if (btn) pointerControl = btn;
+      askDeleteSave(installed.runId, installed.saveId);
+      return { ok: !!dialog, runId: installed.runId, saveId: installed.saveId };
+    }
+    const res = await api.menu.loadSave(installed.runId, installed.saveId);
+    if (!res || !res.ok || !game) return { ok: false, reason: 'load' };
+    await game.resume(res.run, res.game);
+    if (name === 'councils' && game.showView) game.showView('councils');
+    return { ok: true, runId: installed.runId, saveId: installed.saveId };
+  };
+  if (window.sabretooth && window.sabretooth.packaged) {
+    delete window.__menuDebug.showTigerProof;
+    delete window.__menuDebug.loadOverlapFixture;
+  }
 
   // ---------- boot ----------
   applyArt(); applyLive(); pickTagline();

@@ -395,6 +395,42 @@ const SIZES = process.env.OVERLAP_FAST
     snap = await read();
     check('escape dialog focus reset', !snap.open.dialog && snap.state === 'settings' && /resetTab|Reset/.test(snap.focus), snap.focus + ' ' + snap.state);
 
+    await fit(1280, 720, 1);
+    const fixtures = await page.evaluate(async () => {
+      const out = {};
+      out.tip = await window.__menuDebug.loadOverlapFixture('dialogue-tip');
+      const tip = document.getElementById('tutorial-card');
+      const talk = document.getElementById('game-event');
+      out.tipOpen = !!(tip && !tip.hidden && tip.getBoundingClientRect().height > 2);
+      out.talkOpen = !!(talk && !talk.hidden && talk.getBoundingClientRect().height > 2);
+      out.tipTop = window.Surfaces && window.Surfaces.top();
+      out.tipState = window.__menuDebug.state().state;
+      return out;
+    });
+    check('fixture dialogue tip', fixtures.tip && fixtures.tip.ok && fixtures.tipOpen && fixtures.talkOpen && fixtures.tipTop === 'tip' && fixtures.tipState === 'game', JSON.stringify(fixtures));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(80);
+    const afterTip = await read();
+    check('fixture tip escape leaves the talk', !afterTip.open.tip && afterTip.open.card && afterTip.state === 'game', JSON.stringify(afterTip.open) + ' ' + afterTip.state);
+
+    const deleted = await page.evaluate(async () => {
+      const res = await window.__menuDebug.loadOverlapFixture('delete-save');
+      return { res, state: window.__menuDebug.state().state, dialog: !document.getElementById('dialog').hidden };
+    });
+    check('fixture delete confirm', deleted.res && deleted.res.ok && deleted.dialog && deleted.state === 'load', JSON.stringify(deleted));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(80);
+    const afterDel = await read();
+    check('fixture delete escape stays on load', !afterDel.open.dialog && afterDel.state === 'load', afterDel.state + ' ' + JSON.stringify(afterDel.open));
+
+    const councils = await page.evaluate(async () => {
+      const res = await window.__menuDebug.loadOverlapFixture('councils');
+      const el = document.querySelector('#home-panel .council-screen');
+      const pride = window.__menuDebug.game().state.records.pride;
+      return { res, open: !!(el && el.getBoundingClientRect().height > 2), pride: pride && pride.name, state: window.__menuDebug.state().state };
+    });
+    check('fixture councils', councils.res && councils.res.ok && councils.open && councils.pride === 'Ashfall' && councils.state === 'game', JSON.stringify(councils));
+
     if (fails.length) {
       await shot('final');
       console.error('overlap stack e2e failed\n' + fails.join('\n'));

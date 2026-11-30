@@ -35,5 +35,8 @@ contextBridge.exposeInMainWorld('sabretooth', {
     const listener = (_e, msg) => fn(msg);
     ipcRenderer.on('window:chrome', listener);
     return () => ipcRenderer.removeListener('window:chrome', listener);
+  },
+  dev: packaged ? null : {
+    installOverlapFixture: (name) => call('dev:installOverlapFixture', { name })
   }
 });

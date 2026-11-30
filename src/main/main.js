@@ -136,6 +136,30 @@ function registerIpc() {
   ipcMain.handle('storyteller:check', (_e, { mode } = {}) => checkStoryteller(mode));
   ipcMain.handle('storyteller:effective', async (_e, { mode } = {}) => ({ mode: await handlers.effectiveStoryteller(mode) }));
   ipcMain.handle('copy:get', () => copy);
+  // Dev-only overlap saves. The files live in src/dev, which the packager excludes.
+  if (!app.isPackaged) {
+    ipcMain.handle('dev:installOverlapFixture', (_e, { name } = {}) => {
+      const allowed = ['dialogue-tip', 'delete-save', 'councils'];
+      if (!allowed.includes(name)) throw new Error('unknown overlap fixture');
+      const file = path.join(__dirname, '..', 'dev', 'overlap-fixtures', name + '.json');
+      const fixture = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const listed = saves.list().runs.filter((row) => row && !row.damaged);
+      let run = listed.find((row) => row.catName === fixture.run.catName);
+      if (!run) {
+        const free = saves.freeSlot();
+        run = saves.createRun(Object.assign({}, fixture.run, free < 0 ? { replaceRunId: listed[0].runId } : {}));
+      }
+      if (!run.saves.length) {
+        const meta = saves.writeSave(run.runId, {
+          inGameDate: fixture.inGameDate,
+          game: fixture.game,
+          mainCat: fixture.run.playerCat
+        });
+        return { runId: run.runId, saveId: meta.saveId, game: fixture.game };
+      }
+      return { runId: run.runId, saveId: run.saves[0].saveId, game: fixture.game };
+    });
+  }
   // M1: renderer console.warn/error, uncaught errors and rejections (js/log.js) → logs/menu.log
   ipcMain.on('log:renderer', (_e, { level, text } = {}) => log(`renderer ${level === 'error' ? 'error' : 'warn'}: ${String(text).slice(0, 4000)}`));
   ipcMain.handle('portraits:load', (_e, { pose } = {}) => loadPortrait(pose));

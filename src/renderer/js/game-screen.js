@@ -1929,6 +1929,13 @@
       const slot = $('#goal-slot');
       if (slot) { slot.textContent = ''; slot.append(stack); }
       else { const hud = $('#game-hud'); if (hud) hud.append(stack); }
+      if (!shown.card && s.tutorial && s.tutorial.active && s.tutorial.active.kind === 'tip' && s.phase === 'conversation' && !(window.sabretooth && window.sabretooth.packaged)) {
+        const tips = Tutorial.copy && Tutorial.copy.tips;
+        const tip = tips && tips.find((row) => row.id === s.tutorial.active.id);
+        shown.card = tip
+          ? { kind: 'tip', id: tip.id, title: tip.title, body: tip.body }
+          : { kind: 'tip', id: s.tutorial.active.id, title: 'Tip', body: 'A tip is waiting.' };
+      }
       if (!shown.card) return;
       const card = el('div', 'event-card tutorial-card');
       card.id = 'tutorial-card';
@@ -2171,6 +2178,10 @@
       }
       if (d.g === 'nav' || d.g === 'unavailable') {
         if (sceneOpen()) return;
+        if (d.view === 'councils' && !(window.sabretooth && window.sabretooth.packaged) && Councils && !Councils.mayAttend(s) && window.__menuDebug && window.__menuDebug.loadOverlapFixture) {
+          window.__menuDebug.loadOverlapFixture('councils');
+          return;
+        }
         if (Unlocks) {
           const picked = Unlocks.selectSection(s, d.view);
           if (picked.opensWhen) {
