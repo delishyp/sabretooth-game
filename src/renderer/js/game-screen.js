@@ -667,13 +667,6 @@
           if (s.cat && n.id === s.cat.catId) continue;
           const li = el('li', 'met-cat');
           const mini = el('canvas', 'cat-mini'); mini.id = 'met-' + n.id;
-          // Entire cat can be asked before the async portrait lands. A stand-in bitmap
-          // keeps that click from no-op'ing; the paint replaces it.
-          if (!mini._full) {
-            const hold = document.createElement('canvas');
-            hold.width = 8; hold.height = 8;
-            mini._full = hold;
-          }
           const miniOpts = { frame: 'head', mode: 'headshot', place: 'directory' };
           if (n.stage === 'cub' || paintedTiger(n) || (!n.portraitId && (n.genes || n.look))) miniOpts.compose = true;
           ctx.portrait({ look: n.look, sex: n.sex, name: n.name, portraitId: n.portraitId, genes: n.genes || null, stage: n.stage, lifeStage: n.stage }, mini, miniOpts).catch(() => {});

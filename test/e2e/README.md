@@ -12,6 +12,8 @@ Three saves live in `src/dev/overlap-fixtures/`. Electron Builder excludes `src/
 
 Regenerate with `node src/dev/overlap-fixtures.js`.
 
+`test/e2e/overlap.e2e.js` runs the stack rules at 853×480, 1280×720 and 1920×1080. 150% is Chromium's `--force-device-scale-factor=1.5` on its own launch, not `setUiScale`. A third launch leaves `SABRETOOTH_MENU_UNLOCK` unset and loads these fixtures. `OVERLAP_FAST=1` keeps a single 1280×720 check.
+
 On an unpackaged build the Tracker's existing steps reach the same screens without calling the hook: a conversation keeps an active tip on screen, Load shows **Delete save** on each save (the spec's delete-save confirm), and opening Councils while still a loner loads the councils fixture. A packaged build does none of that.
 
 Two more pairs are reachable only in an unpackaged build, with no separate save file:

@@ -8,6 +8,9 @@
  *
  *   OVERLAP_FAST=1 xvfb-run -a node test/e2e/overlap.e2e.js
  *   xvfb-run -a node test/e2e/overlap.e2e.js
+ *
+ * 150% is a real device scale (--force-device-scale-factor=1.5), not setUiScale.
+ * One session leaves SABRETOOTH_MENU_UNLOCK unset and uses the fixture saves.
  */
 const { _electron: electron } = require('playwright-core');
 const assert = require('node:assert');
@@ -17,17 +20,24 @@ const path = require('path');
 
 const root = path.join(__dirname, '..', '..');
 const outDir = path.join(root, 'qa', 'overlap-e2e');
-const SIZES = process.env.OVERLAP_FAST
-  ? [[1280, 720, 1]]
-  : [[853, 480, 1], [853, 480, 1.5], [1280, 720, 1], [1280, 720, 1.5], [1920, 1080, 1], [1920, 1080, 1.5]];
+const ALL_SIZES = [[853, 480], [1280, 720], [1920, 1080]];
+const SESSIONS = process.env.OVERLAP_FAST
+  ? [{ dsf: 1, unlock: '1', sizes: [[1280, 720]] }]
+  : [
+      { dsf: 1, unlock: '1', sizes: ALL_SIZES },
+      { dsf: 1.5, unlock: '1', sizes: ALL_SIZES },
+      { dsf: 1, unlock: '', sizes: [[1280, 720]] }
+    ];
 
-(async () => {
-  fs.mkdirSync(outDir, { recursive: true });
+async function runSession(session) {
   const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'sabre-overlap-'));
+  const env = { ...process.env, SABRETOOTH_USERDATA: ud };
+  if (session.unlock) env.SABRETOOTH_MENU_UNLOCK = session.unlock;
+  else delete env.SABRETOOTH_MENU_UNLOCK;
   const app = await electron.launch({
     executablePath: require('electron'),
-    args: ['--no-sandbox', '--force-device-scale-factor=1', root],
-    env: { ...process.env, SABRETOOTH_USERDATA: ud, SABRETOOTH_MENU_UNLOCK: '1' }
+    args: ['--no-sandbox', '--force-device-scale-factor=' + session.dsf, root],
+    env
   });
   const page = await app.firstWindow();
   const fails = [];
@@ -37,11 +47,10 @@ const SIZES = process.env.OVERLAP_FAST
     return file;
   };
 
-  async function fit(w, h, scale) {
+  async function fit(w, h) {
     await app.evaluate(({ BrowserWindow }, box) => {
       BrowserWindow.getAllWindows()[0].setContentSize(box.w, box.h);
     }, { w, h });
-    await page.evaluate((v) => window.__menuDebug.setUiScale(v), scale);
     await page.waitForTimeout(60);
   }
 
@@ -82,7 +91,13 @@ const SIZES = process.env.OVERLAP_FAST
       const dialog = document.getElementById('dialog');
       const order = window.Surfaces ? window.Surfaces.order() : [];
       const top = order[order.length - 1] || null;
-      const roots = { menu, sheet, card, 'day-end': day, tip, viewer, perk, dialog };
+      const roots = {
+        menu, sheet, card, 'day-end': day, tip, viewer, perk, dialog,
+        directory: document.getElementById('home-panel'),
+        lore: document.getElementById('home-panel'),
+        settings: document.querySelector('.screen[data-screen="settings"].active'),
+        inspect: document.getElementById('encounter-inspect')
+      };
       const z = {};
       const own = {};
       Object.keys(roots).forEach((id) => { if (shown(roots[id])) { z[id] = zOf(roots[id]); own[id] = ownZ(roots[id]); } });
@@ -100,6 +115,9 @@ const SIZES = process.env.OVERLAP_FAST
             : el.closest('#game-actions') ? 'sheet'
             : el.closest('#game-event') ? 'card'
             : el.closest('#day-end') ? 'day-end'
+            : el.closest('#encounter-inspect') ? 'inspect'
+            : el.closest('.screen[data-screen="settings"]') ? 'settings'
+            : el.closest('#home-panel') ? 'panel'
             : el.id === 'surface-catch' ? 'catch' : ''
         };
       };
@@ -131,6 +149,26 @@ const SIZES = process.env.OVERLAP_FAST
           const r = b.getBoundingClientRect();
           if (r.width < 2) return null;
           return { hit: hitAt(r.left + r.width / 2, r.top + r.height / 2) };
+        })(),
+        lore: !!document.querySelector('#home-panel .lore-book'),
+        directory: !!document.querySelector('#home-panel .home-cats'),
+        drawer: !!(document.getElementById('place-drawer') && document.getElementById('place-drawer').open),
+        settings: !!document.querySelector('.screen[data-screen="settings"].active'),
+        dupes: {
+          menu: document.querySelectorAll('#game-menu').length,
+          viewer: document.querySelectorAll('#cat-viewer').length,
+          dialog: document.querySelectorAll('#dialog').length,
+          sheet: document.querySelectorAll('#game-actions').length
+        },
+        interactive: order.filter((id) => {
+          const el = roots[id] || (id === 'settings' ? document.querySelector('.screen[data-screen="settings"].active') : null);
+          return el && shown(el) && !el.inert;
+        }),
+        topHit: (() => {
+          const el = roots[top] || (top === 'settings' ? document.querySelector('.screen[data-screen="settings"].active') : null);
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return hitAt(r.left + r.width / 2, r.top + r.height / 2);
         })()
       };
     });
@@ -231,6 +269,78 @@ const SIZES = process.env.OVERLAP_FAST
     if (!cond) fails.push(name + (detail ? ' ' + detail : ''));
   }
 
+  function zRises(order, own) {
+    const zs = order.map((id) => own[id] || 0).filter((z) => z > 0);
+    for (let i = 1; i < zs.length; i++) if (zs[i] <= zs[i - 1]) return false;
+    return zs.length > 0;
+  }
+
+  async function viewerArt(name) {
+    const art = await page.evaluate(() => {
+      const img = document.getElementById('cat-viewer-bitmap');
+      const box = document.querySelector('#cat-viewer .cat-viewer-box');
+      if (!img || !box || img.hidden) return { ok: false, reason: 'no-img' };
+      const r = img.getBoundingClientRect();
+      const br = box.getBoundingClientRect();
+      if (!img.complete || img.naturalWidth < 1000) return { ok: false, reason: 'small', w: img.naturalWidth, complete: img.complete };
+      const sample = document.createElement('canvas');
+      const sw = 48;
+      const sh = 48;
+      sample.width = sw;
+      sample.height = sh;
+      sample.getContext('2d').drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 0, 0, sw, sh);
+      const data = sample.getContext('2d').getImageData(0, 0, sw, sh).data;
+      let n = 0;
+      let ink = 0;
+      for (let i = 0; i < data.length; i += 16) {
+        n += 1;
+        const blank = Math.abs(data[i] - 12) + Math.abs(data[i + 1] - 9) + Math.abs(data[i + 2] - 7) < 18;
+        if (!blank && data[i + 3] > 16) ink += 1;
+      }
+      return {
+        ok: true,
+        nw: img.naturalWidth,
+        nh: img.naturalHeight,
+        fillW: Math.round(100 * r.width / br.width),
+        fillH: Math.round(100 * r.height / br.height),
+        ink: n ? Math.round(100 * ink / n) : 0
+      };
+    });
+    check(name + ' plate', art.ok && art.nw >= 1000, JSON.stringify(art));
+    check(name + ' fills', art.ok && art.fillW >= 50 && art.fillH >= 50, JSON.stringify(art));
+    check(name + ' painted', art.ok && art.ink >= 35, JSON.stringify(art));
+  }
+
+  async function openExpand(sel) {
+    const started = Date.now();
+    await page.evaluate((s) => {
+      const b = document.querySelector(s);
+      if (b) b.click();
+    }, sel);
+    await page.waitForFunction(() => {
+      const img = document.getElementById('cat-viewer-bitmap');
+      return !!(img && !img.hidden && img.complete && img.naturalWidth >= 1000);
+    }, null, { timeout: 3000 });
+    check(sel + ' within 3s', Date.now() - started <= 3000, String(Date.now() - started));
+  }
+
+  async function showCats() {
+    await page.evaluate(() => {
+      const b = document.querySelector('[data-g="nav"][data-view="cats"]');
+      if (b) b.click();
+    });
+  }
+
+  async function topRules(name, top) {
+    const snap = await read();
+    check(name + ' top', snap.top === top, JSON.stringify(snap.order));
+    check(name + ' one', snap.interactive.length === 1 && snap.interactive[0] === top, JSON.stringify(snap.interactive));
+    check(name + ' hit', !!(snap.topHit && snap.topHit.surface === top), JSON.stringify(snap.topHit));
+    check(name + ' z', zRises(snap.order, snap.own), JSON.stringify(snap.order) + ' ' + JSON.stringify(snap.own));
+    check(name + ' single', Object.values(snap.dupes).every((n) => n <= 1), JSON.stringify(snap.dupes));
+    return snap;
+  }
+
   try {
     await page.waitForFunction(() => window.__menuDebug);
     await page.locator('[data-action="newGame"]').click();
@@ -240,9 +350,9 @@ const SIZES = process.env.OVERLAP_FAST
     for (const k of ['ArrowUp', 'Enter', 'ArrowUp', 'Enter', 'ArrowUp', 'Enter', 'ArrowUp', 'Enter']) await page.keyboard.press(k);
     await page.waitForFunction(() => window.__menuDebug.state().state === 'game');
 
-    for (const [w, h, scale] of SIZES) {
-      const tag = w + 'x' + h + '@' + scale;
-      await fit(w, h, scale);
+    for (const [w, h] of session.sizes) {
+      const tag = (session.unlock ? 'unlock' : 'locked') + ' ' + w + 'x' + h + '@' + session.dsf;
+      await fit(w, h);
       await reset();
 
       await open('day');
@@ -323,19 +433,260 @@ const SIZES = process.env.OVERLAP_FAST
       snap = await read();
       check(tag + ' escape pops tip on day-end', !snap.open.tip && snap.open.day && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.state);
 
+      await reset();
+      await page.locator('[data-g="nav"][data-view="lore"]').click();
+      await page.locator('[data-g="openMenu"]').click();
+      snap = await topRules(tag + ' menu over lore', 'menu');
+      check(tag + ' lore stays', snap.lore, JSON.stringify(snap.order));
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' lore escape', !snap.open.menu && snap.lore && snap.state === 'game' && /openMenu/.test(snap.focus), snap.focus + ' ' + snap.state);
+      await page.locator('[data-g="openMenu"]').click();
+      await page.mouse.click(12, 12, { button: 'right' });
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' lore back', !snap.open.menu && snap.lore && snap.state === 'game', snap.state + ' ' + snap.top);
+      await page.locator('[data-g="openMenu"]').click();
+      await page.mouse.click(12, 12);
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' lore outside', !snap.open.menu && snap.lore && snap.state === 'game', snap.state + ' ' + JSON.stringify(snap.open));
+
+      await reset();
+      await showCats();
+      await page.locator('[data-g="openMenu"]').click();
+      snap = await topRules(tag + ' menu over directory', 'menu');
+      check(tag + ' directory stays', snap.directory, '');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' directory escape', !snap.open.menu && snap.directory && /openMenu/.test(snap.focus), snap.focus);
+
+      await reset();
+      snap = await read();
+      check(tag + ' drawer open', snap.drawer, '');
+      await page.locator('[data-g="openMenu"]').click();
+      snap = await topRules(tag + ' menu over drawer', 'menu');
+      check(tag + ' drawer under menu', snap.drawer, '');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' drawer escape', !snap.open.menu && snap.drawer && snap.state === 'game' && /openMenu/.test(snap.focus), snap.focus + ' ' + snap.state);
+      await page.locator('[data-g="openMenu"]').click();
+      await page.mouse.click(12, 12);
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' drawer outside', !snap.open.menu && snap.drawer, JSON.stringify(snap.open));
+
+      await reset();
+      await page.evaluate(() => {
+        const g = window.__menuDebug.game();
+        const s = g.state;
+        const npc = s.npcs.hc01 || Object.values(s.npcs)[0];
+        s.phase = 'conversation';
+        s.pending = null;
+        s.report = null;
+        s.conversation = s.conversation || {};
+        s.conversation.pending = { catId: npc.id, nodeId: 'company', instanceId: 'overlap-talk', dayResolved: false, paused: false };
+        g.render();
+      });
+      await page.locator('[data-g="openMenu"]').click();
+      snap = await topRules(tag + ' menu over dialogue', 'menu');
+      check(tag + ' dialogue stays', snap.open.card, '');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' dialogue escape', !snap.open.menu && snap.open.card && snap.state === 'game' && /openMenu/.test(snap.focus), snap.focus + ' ' + snap.state);
+      await page.locator('[data-g="openMenu"]').click();
+      await page.mouse.click(12, 12, { button: 'right' });
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' dialogue back', !snap.open.menu && snap.open.card && snap.state === 'game', snap.state + ' ' + snap.top);
+
+      await reset();
+      await page.evaluate(() => {
+        const g = window.__menuDebug.game();
+        const s = g.state;
+        s.phase = 'encounter';
+        s.pending = null;
+        s.report = null;
+        if (s.conversation) s.conversation.pending = null;
+        s.encounters = s.encounters || { log: [], cooldowns: {}, pending: null };
+        s.encounters.pending = {
+          encounterId: 'encounter.giant_deer.v1', encounterInstanceId: 'overlap-enc',
+          assetId: 'giant-deer.png', displayName: 'Giant deer', nodeId: 'opening',
+          lines: [{ kind: 'narration', text: 'The deer is here.' }],
+          choices: [{ id: 'leave', label: 'Back away' }]
+        };
+        g.render();
+      });
+      await page.locator('[data-g="openMenu"]').click();
+      snap = await topRules(tag + ' menu over encounter', 'menu');
+      check(tag + ' encounter stays', snap.open.card, '');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' encounter escape', !snap.open.menu && snap.open.card && snap.state === 'game' && /openMenu/.test(snap.focus), snap.focus);
+
+      await page.locator('#home-nav [data-view="lore"]').hover();
+      const hold = await page.evaluate(() => {
+        const tip = document.getElementById('nav-lock-tip');
+        const nav = [...document.querySelectorAll('#home-nav [data-view]')];
+        const phase = window.__menuDebug.game().state.phase;
+        return {
+          phase,
+          held: nav.every((b) => b.getAttribute('aria-disabled') === 'true' && b.title === 'Finish this first'),
+          tip: tip && !tip.hidden ? tip.textContent : ''
+        };
+      });
+      check(tag + ' nav hold', hold.held && hold.tip === 'Finish this first' && hold.phase === 'encounter', JSON.stringify(hold));
+      await page.locator('#home-nav [data-view="lore"]').click({ force: true });
+      snap = await read();
+      check(tag + ' nav hold stays', snap.state === 'game' && !snap.lore && snap.open.card, snap.state + ' ' + JSON.stringify(snap.open));
+
+      await reset();
+      const sameTurn = Date.now();
+      await page.evaluate(() => {
+        const nav = document.querySelector('[data-g="nav"][data-view="cats"]');
+        if (nav) nav.click();
+        const expand = document.querySelector('#home-panel [data-g="expandCat"]');
+        if (expand) expand.click();
+      });
+      await page.waitForFunction(() => {
+        const img = document.getElementById('cat-viewer-bitmap');
+        return !!(img && !img.hidden && img.complete && img.naturalWidth >= 1000);
+      }, null, { timeout: 3000 });
+      check(tag + ' same-turn 3s', Date.now() - sameTurn <= 3000, String(Date.now() - sameTurn));
+      await viewerArt(tag + ' viewer directory');
+      snap = await topRules(tag + ' viewer directory', 'viewer');
+      check(tag + ' viewer over directory', snap.directory, '');
+      await page.mouse.move(2, 2);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' viewer directory escape', !snap.open.viewer && snap.directory && /expandCat|Entire/.test(snap.focus), snap.focus);
+      await openExpand('#home-panel [data-g="expandCat"]');
+      await page.mouse.click(16, 16);
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' viewer directory outside', !snap.open.viewer && snap.directory && snap.state === 'game', snap.state + ' ' + snap.top);
+
+      await reset();
+      await showCats();
+      await page.locator('[data-g="openMenu"]').click();
+      await openExpand('#home-panel [data-g="expandCat"]');
+      await viewerArt(tag + ' viewer menu');
+      snap = await topRules(tag + ' viewer menu', 'viewer');
+      await page.mouse.move(2, 2);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' viewer menu escape', !snap.open.viewer && snap.open.menu && /expandCat|Entire/.test(snap.focus), snap.focus + ' ' + JSON.stringify(snap.open));
+
+      await reset();
+      await open('card');
+      await openExpand('#game-event [data-g="expandCat"], #home-expand');
+      await viewerArt(tag + ' viewer event');
+      snap = await topRules(tag + ' viewer event', 'viewer');
+      check(tag + ' viewer over event', snap.open.card, '');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' viewer event escape', !snap.open.viewer && snap.open.card && /expandCat|Entire|home-expand/.test(snap.focus), snap.focus);
+
+      await reset();
+      await page.evaluate(() => {
+        const g = window.__menuDebug.game();
+        const s = g.state;
+        s.phase = 'encounter';
+        s.pending = null;
+        s.report = null;
+        if (s.conversation) s.conversation.pending = null;
+        s.encounters = s.encounters || { log: [], cooldowns: {}, pending: null };
+        s.encounters.pending = {
+          encounterId: 'encounter.giant_deer.v1', encounterInstanceId: 'overlap-enc-view',
+          assetId: 'giant-deer.png', displayName: 'Giant deer', nodeId: 'opening',
+          lines: [{ kind: 'narration', text: 'The deer is here.' }],
+          choices: [{ id: 'leave', label: 'Back away' }]
+        };
+        g.render();
+      });
+      await openExpand('#home-expand');
+      await viewerArt(tag + ' viewer encounter');
+      snap = await topRules(tag + ' viewer encounter', 'viewer');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' viewer encounter escape', !snap.open.viewer && snap.open.card && snap.state === 'game' && /expandCat|Entire|home-expand/.test(snap.focus), snap.focus + ' ' + snap.state);
+
+      await reset();
+      await showCats();
+      await openExpand('#home-panel [data-g="expandCat"]');
+      await openExpand('#home-panel [data-g="expandCat"]');
+      await viewerArt(tag + ' viewer twice');
+      snap = await topRules(tag + ' viewer twice', 'viewer');
+      await fit(w === 1920 ? 1280 : 1920, h === 1080 ? 720 : 1080);
+      await viewerArt(tag + ' viewer resize');
+      snap = await read();
+      check(tag + ' viewer resize top', snap.top === 'viewer' && snap.open.viewer, snap.top);
+      await fit(w, h);
+
+      await reset();
+      await page.locator('[data-g="openMenu"]').click();
+      await page.locator('[data-g="openMenu"]').click();
+      snap = await read();
+      check(tag + ' menu twice', !snap.open.menu && snap.dupes.menu === 1 && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.dupes.menu);
+
+      await reset();
+      await open('sheet');
+      await open('card');
+      snap = await read();
+      check(tag + ' event hides sheet', snap.open.card && !snap.open.sheet && snap.top !== 'sheet' && snap.state === 'game', JSON.stringify(snap.open) + ' ' + snap.top);
+
+      await reset();
+      await page.locator('[data-g="openMenu"]').click();
+      await page.locator('#game-menu [data-g="settings"]').click();
+      await page.waitForFunction(() => window.__menuDebug.state().state === 'settings');
+      snap = await topRules(tag + ' settings', 'settings');
+      check(tag + ' settings closed menu', !snap.open.menu, JSON.stringify(snap.open));
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' settings escape', snap.state === 'game' && !snap.settings && !snap.open.menu, snap.state + ' ' + JSON.stringify(snap.open));
+
+      await page.evaluate(() => window.__menuDebug.show('root'));
+      await page.locator('[data-action="quit"]').click();
+      snap = await topRules(tag + ' quit', 'dialog');
+      check(tag + ' quit screen', snap.state === 'quitConfirm' || snap.state === 'root', snap.state);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' quit escape', !snap.open.dialog && snap.state === 'root' && /quit/.test(snap.focus), snap.focus + ' ' + snap.state);
+      await page.locator('[data-action="quit"]').click();
+      await page.mouse.click(12, 12, { button: 'right' });
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' quit back', !snap.open.dialog && snap.state === 'root', snap.state + ' ' + snap.top);
+      await page.locator('[data-action="quit"]').click();
+      await page.mouse.click(12, 12);
+      await page.waitForTimeout(40);
+      snap = await read();
+      check(tag + ' quit outside', !snap.open.dialog && snap.state === 'root', snap.state + ' ' + JSON.stringify(snap.open));
+
       if (!fails.some((f) => f.startsWith(tag))) continue;
       await shot(tag);
     }
 
-    await fit(1280, 720, 1);
+    await fit(1280, 720);
     await reset();
     await open('card');
     await open('menu');
     const beforeResize = await read();
-    await fit(1920, 1080, 1.5);
+    await fit(1920, 1080);
     const afterResize = await read();
     check('resize keeps stack', afterResize.top === 'menu' && afterResize.open.card && afterResize.open.menu && afterResize.state === 'game' && beforeResize.top === 'menu', JSON.stringify(afterResize.order));
-    await fit(1280, 720, 1);
+    await fit(1280, 720);
 
     await reset();
     await page.evaluate(() => {
@@ -395,7 +746,7 @@ const SIZES = process.env.OVERLAP_FAST
     snap = await read();
     check('escape dialog focus reset', !snap.open.dialog && snap.state === 'settings' && /resetTab|Reset/.test(snap.focus), snap.focus + ' ' + snap.state);
 
-    await fit(1280, 720, 1);
+    await fit(1280, 720);
     const fixtures = await page.evaluate(async () => {
       const out = {};
       out.tip = await window.__menuDebug.loadOverlapFixture('dialogue-tip');
@@ -486,17 +837,27 @@ const SIZES = process.env.OVERLAP_FAST
     }
 
     if (fails.length) {
-      await shot('final');
+      await shot('final-' + session.dsf + (session.unlock ? '' : '-locked'));
       console.error('overlap stack e2e failed\n' + fails.join('\n'));
-      process.exitCode = 1;
-    } else console.log('overlap stack e2e ok (' + SIZES.length + ' sizes)');
+    } else console.log('overlap stack e2e ok (' + session.sizes.length + ' sizes @' + session.dsf + (session.unlock ? ' unlock' : ' locked') + ')');
+    return fails;
   } catch (err) {
     await shot('error');
     console.error(err);
-    process.exitCode = 1;
+    return fails.concat([String(err && err.stack || err)]);
   } finally {
     await app.close().catch(() => {});
     fs.rmSync(ud, { recursive: true, force: true });
+  }
+}
+
+(async () => {
+  fs.mkdirSync(outDir, { recursive: true });
+  const fails = [];
+  for (const session of SESSIONS) fails.push(...await runSession(session));
+  if (fails.length) {
+    console.error('overlap stack e2e failed\n' + fails.join('\n'));
+    process.exitCode = 1;
   }
   process.exit(process.exitCode || 0);
 })();

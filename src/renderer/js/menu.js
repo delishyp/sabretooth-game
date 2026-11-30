@@ -1549,6 +1549,7 @@
       }
       if (mode === 'headshot') PortraitView.blitHead(off, canvas, head);
       else { canvas.width = off.width; canvas.height = off.height; canvas.getContext('2d').drawImage(off, 0, 0); }
+      noteViewerArt(canvas);
       return { ok: true, id: shownId, runtime, stale: false };
     } catch (e) {
       if (!still()) return { ok: false, id: null, runtime: true, stale: true };
@@ -1564,22 +1565,72 @@
     catch (e) { console.warn('portrait paint failed', e); return { ok: false, id: null, runtime: true, stale: false }; }
   }
   let viewerOpener = null;
-  function openCatViewer(source, name, opener) {
-    if (!source) return false;
+  let viewerSource = null;
+  const PLATE_MIN = 1000;
+  function plateOf(source) {
+    if (!source || !source.toDataURL) return null;
+    const full = source._full;
+    if (full && full.toDataURL && full.width >= PLATE_MIN) return full;
+    if (!full && source.width >= PLATE_MIN) return source;
+    return null;
+  }
+  function paintViewerFrom(source) {
+    const box = $('#cat-viewer');
     const dest = $('#cat-viewer-canvas');
     const viewImg = $('#cat-viewer-bitmap');
-    const full = source._full && source._full.toDataURL ? source._full : null;
-    if (viewImg && (full || (source._bitmapUrl && source.dataset.portraitMode === 'full'))) {
-      viewImg.src = full ? full.toDataURL('image/png') : source._bitmapUrl;
+    if (!box || !dest) return false;
+    const plate = plateOf(source);
+    if (!plate) {
+      box.classList.add('is-loading');
+      if (viewImg) { viewImg.hidden = true; viewImg.removeAttribute('src'); }
+      dest.hidden = false;
+      dest.width = 1152;
+      dest.height = 864;
+      const g = dest.getContext('2d');
+      if (g) { g.fillStyle = '#0c0907'; g.fillRect(0, 0, dest.width, dest.height); }
+      return false;
+    }
+    box.classList.remove('is-loading');
+    dest.width = plate.width;
+    dest.height = plate.height;
+    dest.getContext('2d').drawImage(plate, 0, 0);
+    if (viewImg) {
+      viewImg.width = plate.width;
+      viewImg.height = plate.height;
+      viewImg.src = plate.toDataURL('image/png');
       viewImg.hidden = false;
       dest.hidden = true;
-    } else {
-      if (viewImg) viewImg.hidden = true;
-      dest.hidden = false;
-      const paintFrom = full || source;
-      dest.width = paintFrom.width; dest.height = paintFrom.height;
-      dest.getContext('2d').drawImage(paintFrom, 0, 0);
-    }
+    } else dest.hidden = false;
+    return true;
+  }
+  function noteViewerArt(canvas) {
+    const box = $('#cat-viewer');
+    if (!box || box.hidden || !canvas) return;
+    const fromButton = viewerOpener && viewerOpener.dataset && viewerOpener.dataset.source === canvas.id;
+    if (viewerSource && viewerSource !== canvas && !fromButton) return;
+    viewerSource = canvas;
+    paintViewerFrom(canvas);
+  }
+  function followPortrait(canvas) {
+    if (!canvas || canvas.__viewerFollow) return;
+    let plate = canvas._full;
+    delete canvas._full;
+    canvas.__viewerFollow = true;
+    Object.defineProperty(canvas, '_full', {
+      configurable: true,
+      enumerable: true,
+      get() { return plate; },
+      set(next) {
+        plate = next;
+        noteViewerArt(canvas);
+      }
+    });
+  }
+  function openCatViewer(source, name, opener) {
+    if (!source) return false;
+    followPortrait(source);
+    viewerSource = source;
+    paintViewerFrom(source);
     $('#cat-viewer-name').textContent = name || '';
     $('#cat-viewer').hidden = false;
     viewerOpener = opener || null;
@@ -1588,12 +1639,19 @@
     focus($('#cat-viewer-close'));
     return true;
   }
+  window.addEventListener('resize', () => {
+    const box = $('#cat-viewer');
+    if (!box || box.hidden || !viewerSource) return;
+    paintViewerFrom(viewerSource);
+  });
   function closeCatViewer() {
     const box = $('#cat-viewer');
     if (!box || box.hidden) return false;
     box.hidden = true;
+    box.classList.remove('is-loading');
     const opener = viewerOpener;
     viewerOpener = null;
+    viewerSource = null;
     if (window.Surfaces) window.Surfaces.sync();
     else syncInert();
     if (opener && opener.isConnected && !opener.disabled) focus(opener);
@@ -1692,13 +1750,7 @@
     if (g && g.dataset.g === 'closeInspect') { closeInspect(); return; }
     if (g && g.dataset.g === 'expandCat') {
       const src = document.getElementById(g.dataset.source);
-      if (src && !src._full) {
-        const blank = document.createElement('canvas');
-        blank.width = src.width || 8;
-        blank.height = src.height || 8;
-        src._full = blank;
-      }
-      openCatViewer(src && src._full, g.dataset.name || '', g);
+      if (src) openCatViewer(src, g.dataset.name || '', g);
       return;
     }
     if (g && game && !g.disabled) {
